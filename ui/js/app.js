@@ -801,14 +801,14 @@ async function playSong(track, auto = false) {
   prepareKaraoke(track, 0, true);
   sourceLines = [];
   lyricLines = [];
-  lyricsState = track.kind === 'video' ? 'mv' : previewOnly(track.source) ? 'preview' : 'loading';
+  lyricsState = previewOnly(track.source) ? 'preview' : 'loading';
   renderStage();
   announceSong();
   frame();
   renderNowPlaying();
   renderPanel();
   refreshAutoplay();
-  if (lyricsState === 'mv' || lyricsState === 'preview') return;
+  if (lyricsState === 'preview') return;
 
   let lyrics;
   try {

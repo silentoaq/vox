@@ -18,7 +18,19 @@ export function inScript(lines, script) {
 const withEvenChars = (lines) =>
   lines.filter((line) => line.text).map((line) => ({ ...line, chars: line.chars ?? evenChars(line) }));
 
+async function videoLyrics(track) {
+  if (!track.duration) return { label: '影片沒有片長，不找歌詞', lines: [] };
+  try {
+    const krc = await kugouLines(track);
+    return { label: krc.length ? '酷狗逐字' : '沒有片長對得上的歌詞', lines: krc };
+  } catch (e) {
+    console.error('酷狗歌詞失敗', e);
+    return { label: `酷狗失敗：${e.message}`, lines: [] };
+  }
+}
+
 export async function lyricsFor(track) {
+  if (track.kind === 'video') return videoLyrics(track);
   const source = sourceOf(track.source);
   let kugouError = null;
   const [lines, krc] = await Promise.all([

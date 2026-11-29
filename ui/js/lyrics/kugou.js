@@ -4,7 +4,15 @@ import { fetchJson } from '../host.js';
 const KRC_KEY = [0x40, 0x47, 0x61, 0x77, 0x5e, 0x32, 0x74, 0x47, 0x51, 0x36, 0x31, 0x2d, 0xce, 0xd2, 0x6e, 0x69];
 const DURATION_TOLERANCE = 4;
 
-const query = (params) => new URLSearchParams(params).toString();
+const query = (params) =>
+  Object.entries(params)
+    .map(([key, value]) => `${key}=${encodeURIComponent(value)}`)
+    .join('&');
+const bareTitle = (text) =>
+  toSimplified(text)
+    .toLowerCase()
+    .replace(/[（(][^）)]*[）)]/g, '')
+    .replace(/\s+/g, '');
 const isSpace = (ch) => /\s/.test(ch);
 
 async function decodeKrc(base64) {
@@ -49,7 +57,13 @@ export async function kugouLines(track) {
   const found = await fetchJson(
     `http://mobilecdn.kugou.com/api/v3/search/song?${query({ format: 'json', keyword, page: 1, pagesize: 8, showtype: 1 })}`
   );
-  const songs = found.data.info;
+  const title = bareTitle(track.title);
+  const credits = bareTitle(`${track.artist} ${track.title}`);
+  const songs = found.data.info.filter((song) => {
+    const name = bareTitle(song.songname);
+    const singers = song.singername.split('、').map(bareTitle).filter(Boolean);
+    return name && title.includes(name) && singers.some((singer) => credits.includes(singer));
+  });
   if (!songs.length) return [];
   const gap = (song) => Math.abs(song.duration - track.duration);
   const song = track.duration ? songs.reduce((best, song) => (gap(song) < gap(best) ? song : best)) : songs[0];
