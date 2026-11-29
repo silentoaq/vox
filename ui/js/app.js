@@ -51,6 +51,9 @@ const FRAME_PITCH_LATENCY_MS = (PITCH_LATENCY_FRAMES / ASSUMED_DEVICE_RATE) * 10
 const POPOVERS = ['fx', 'stylePanel', 'settings'];
 const PLAY_ICON = '<svg viewBox="0 0 24 24"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>';
 const PAUSE_ICON = '<svg viewBox="0 0 24 24"><rect x="6" y="5" width="4.5" height="14" rx="1"/><rect x="13.5" y="5" width="4.5" height="14" rx="1"/></svg>';
+const REPEAT_PATH = 'M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z';
+const REPEAT_ICON = `<svg viewBox="0 0 24 24"><path d="${REPEAT_PATH}"/></svg>`;
+const REPEAT_ONE_ICON = `<svg viewBox="0 0 24 24"><path d="${REPEAT_PATH}m-4-2V9h-1l-2 1v1h1.5v4H13z"/></svg>`;
 const HEART =
   '<svg viewBox="0 0 24 24"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.3 3 4.5 6.7 4.5c2.1 0 3.5 1.2 4.3 2.4h2c.8-1.2 2.2-2.4 4.3-2.4 3.7 0 5.8 3.8 4.3 7.3C19.5 16.4 12 21 12 21z"/></svg>';
 const PERSON = '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-6 8-6s8 2 8 6"/></svg>';
@@ -654,7 +657,9 @@ function updateKeys() {
   show('toggle', 'disabled', !current);
   show('restart', 'disabled', !current);
   show('skip', 'disabled', !current);
-  show('repeatToggle', 'textContent', t(`repeat.${repeatMode}`));
+  show('repeatToggle', 'innerHTML', repeatMode === 'one' ? REPEAT_ONE_ICON : REPEAT_ICON);
+  $('repeatToggle').title = t(`repeat.${repeatMode}`);
+  $('repeatToggle').setAttribute('aria-label', t(`repeat.${repeatMode}`));
   $('repeatToggle').classList.toggle('on', repeatMode !== 'off');
 }
 
