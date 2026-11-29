@@ -166,26 +166,29 @@
       </div>
     </div>
     <div class="extras">
-      <div class="extra-keys">
-        <button class="key small" id="kToggle" data-i18n="key.karaoke"></button>
-        <div class="pitch">
-          <button class="key small" id="keyDown" data-i18n="key.down"></button>
-          <span class="pitch-value" id="keyValue"></span>
-          <button class="key small" id="keyUp" data-i18n="key.up"></button>
-        </div>
-        <button class="key small" id="fxToggle" data-i18n="key.effects"></button>
-        <button class="key small" id="queueToggle" data-i18n="tab.queue"></button>
-      </div>
-      <div class="sliders">
-        <div class="volume">
-          <span data-i18n="bar.volume"></span>
-          <input type="range" id="vol" min="0" max="100" value="60">
-          <span class="vol-num" id="volNum">60</span>
+      <div class="extra-group">
+        <div class="extra-keys">
+          <button class="key small" id="kToggle" data-i18n="key.karaoke"></button>
         </div>
         <div class="volume" id="vocalRow">
           <span data-i18n="bar.vocal"></span>
           <input type="range" id="vocal" min="0" max="100" value="0">
           <span class="vol-num" id="vocalNum">0</span>
+        </div>
+      </div>
+      <div class="extra-group">
+        <div class="extra-keys">
+          <div class="pitch">
+            <button class="key small" id="keyDown" data-i18n="key.down"></button>
+            <span class="pitch-value" id="keyValue"></span>
+            <button class="key small" id="keyUp" data-i18n="key.up"></button>
+          </div>
+          <button class="key small" id="fxToggle" data-i18n="key.effects"></button>
+        </div>
+        <div class="volume">
+          <span data-i18n="bar.volume"></span>
+          <input type="range" id="vol" min="0" max="100" value="60">
+          <span class="vol-num" id="volNum">60</span>
         </div>
       </div>
     </div>

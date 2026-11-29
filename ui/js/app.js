@@ -42,7 +42,6 @@ const KEY_SHIFT_KEY = 'keyShift';
 const VOLUME_KEY = 'volume';
 const VOCAL_KEY = 'vocal';
 const SOURCE_KEY = 'searchSource';
-const QUEUE_KEY = 'queueOpen';
 const RECOMMEND_SEEDS = 5;
 const REPEAT_KEY = 'repeat';
 const REPEAT_MODES = ['off', 'all', 'one'];
@@ -1305,11 +1304,6 @@ $('nav').addEventListener('click', (e) => {
   if (button) setView(button.dataset.view);
 });
 $('miniOpen').addEventListener('click', () => setView('stage'));
-$('queueToggle').addEventListener('click', () => {
-  const open = $('app').classList.toggle('queue-closed') === false;
-  saveFlag(QUEUE_KEY, open);
-  $('queueToggle').classList.toggle('on', open);
-});
 $('menu').addEventListener('click', (e) => {
   const button = e.target.closest('[data-menu]');
   if (!button || !menu) return;
@@ -1773,9 +1767,6 @@ setRange($('vol'), Number($('vol').value), 100);
 karaoke.setVolume(Number($('vol').value) / 100);
 applyVocal(Number(savedText(VOCAL_KEY) ?? $('vocal').value));
 document.querySelectorAll('#srcTabs .src-tab').forEach((el) => el.classList.toggle('on', el.dataset.source === searchSource.id));
-const queueOpen = savedFlag(QUEUE_KEY, true);
-$('app').classList.toggle('queue-closed', !queueOpen);
-$('queueToggle').classList.toggle('on', queueOpen);
 renderAccount();
 renderNowPlaying();
 renderPanel();
