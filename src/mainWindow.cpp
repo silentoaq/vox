@@ -385,6 +385,9 @@ void MainWindow::createWebView() {
                      controller_ = controller;
                      controller_->get_CoreWebView2(&webview_);
                      lockDown(webview_.Get());
+                     UINT32 browserProcess = 0;
+                     webview_->get_BrowserProcessId(&browserProcess);
+                     audioLabel_.follow(browserProcess);
 
                      ComPtr<ICoreWebView2_2> webview2;
                      webview_.As(&webview2);

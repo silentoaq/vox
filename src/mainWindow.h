@@ -9,6 +9,7 @@
 
 #include "WebView2.h"
 #include "accounts.h"
+#include "audioSessionLabel.h"
 #include "bridge.h"
 #include "desktopLyrics.h"
 #include "install.h"
@@ -57,4 +58,5 @@ private:
   std::vector<LinkRequest> pendingLinks_;
   std::unique_ptr<NowPlaying> nowPlaying_;
   std::unique_ptr<Updater> updater_;
+  AudioSessionLabel audioLabel_;
 };

@@ -10,6 +10,7 @@ add_executable(${APP_ID} WIN32
   src/desktopLyrics.cpp
   src/karaoke.cpp
   src/accounts.cpp
+  src/audioSessionLabel.cpp
   src/fonts.cpp
   src/lockdown.cpp
   src/nowPlaying.cpp
