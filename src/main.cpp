@@ -57,20 +57,24 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
 
   SetCurrentProcessExplicitAppUserModelID(kAppUserModelId);
   winrt::init_apartment(winrt::apartment_type::single_threaded);
-  if (auto dir = installedDir()) {
+  const auto dir = installedDir();
+  if (dir) {
     repairLinkRegistration(*dir);
     if (arg.empty() && launchStagedUpdate()) return 0;
   }
 
-  MainWindow window(instance);
-  if (!arg.empty()) window.openLink(arg);
-  window.show(arg.empty() ? show : SW_SHOWNOACTIVATE);
+  {
+    MainWindow window(instance);
+    if (!arg.empty()) window.openLink(arg);
+    window.show(arg.empty() ? show : SW_SHOWNOACTIVATE);
 
-  MSG msg;
-  while (GetMessageW(&msg, nullptr, 0, 0)) {
-    TranslateMessage(&msg);
-    DispatchMessageW(&msg);
+    MSG msg;
+    while (GetMessageW(&msg, nullptr, 0, 0)) {
+      TranslateMessage(&msg);
+      DispatchMessageW(&msg);
+    }
   }
+  if (dir) installStagedUpdate();
   CloseHandle(mutex);
   return 0;
 }

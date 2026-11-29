@@ -48,6 +48,10 @@
   else [_pending addObject:link];
 }
 
+- (void)applicationWillTerminate:(NSNotification*)notification {
+  installStagedUpdate();
+}
+
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication*)sender {
   return YES;
 }

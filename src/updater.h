@@ -11,6 +11,7 @@ struct UpdateStatus {
 };
 
 bool launchStagedUpdate();
+bool installStagedUpdate();
 
 class Updater {
 public:

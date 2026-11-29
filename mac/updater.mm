@@ -24,6 +24,7 @@ NSString* const kRejectedFile = @"updateRejected";
 constexpr size_t kBlobHeader = 8;
 constexpr size_t kSignatureBytes = 64;
 constexpr size_t kHashChunk = 1 << 20;
+constexpr NSTimeInterval kCheckInterval = 60 * 60;
 
 struct Release {
   NSString* version;
@@ -200,9 +201,13 @@ UpdateStatus check() {
   return {@"ready", release->version, @""};
 }
 
+bool sameText(NSString* a, NSString* b) { return [a ?: @"" isEqualToString:b ?: @""]; }
+
+bool sameStatus(const UpdateStatus& a, const UpdateStatus& b) {
+  return sameText(a.state, b.state) && sameText(a.version, b.version) && sameText(a.message, b.message);
 }
 
-bool launchStagedUpdate() {
+bool swapStaged(bool reopen) {
   auto release = stagedRelease();
   if (!release) return false;
   if (!newer(release->version, kVersion)) {
@@ -213,14 +218,48 @@ bool launchStagedUpdate() {
   writeTextFile(staged(kAttemptedFile), release->version);
   NSString* script = @"while kill -0 \"$1\" 2>/dev/null; do sleep 0.2; done; "
                      @"rm -rf \"$2.old\" && mv \"$2\" \"$2.old\" && { mv \"$3\" \"$2\" || mv \"$2.old\" \"$2\"; }; "
-                     @"rm -rf \"$2.old\"; open \"$2\"";
+                     @"rm -rf \"$2.old\"";
+  if (reopen) script = [script stringByAppendingString:@"; open \"$2\""];
   NSTask* task = [[NSTask alloc] init];
   task.executableURL = [NSURL fileURLWithPath:@"/bin/sh"];
   task.arguments = @[ @"-c", script, @"vox-update", [@(getpid()) stringValue], bundlePath(), staged(kStagedApp) ];
   return [task launchAndReturnError:nil];
 }
 
-Updater::Updater(Notify notify) : notify_(std::move(notify)) {}
+}
+
+bool launchStagedUpdate() { return swapStaged(true); }
+
+bool installStagedUpdate() { return swapStaged(false); }
+
+struct Updater::State {
+  Notify notify;
+  UpdateStatus last;
+};
+
+namespace {
+
+void checkInBackground(std::shared_ptr<Updater::State> state) {
+  inBackground(^{
+    @autoreleasepool {
+      UpdateStatus status = check();
+      onMain(^{
+        if (!state->notify) return;
+        if (status.state.length && !sameStatus(status, state->last)) state->notify(status);
+        state->last = status;
+      });
+    }
+  });
+}
+
+}
+
+Updater::Updater(Notify notify) : state_(std::make_shared<State>()) { state_->notify = std::move(notify); }
+
+Updater::~Updater() {
+  [timer_ invalidate];
+  state_->notify = nullptr;
+}
 
 void Updater::started() {
   if (checked_) return;
@@ -228,20 +267,18 @@ void Updater::started() {
   if (auto current = stagedRelease(); current && [readTextFile(staged(kAttemptedFile)) isEqualToString:current->version]) {
     writeTextFile(appDataPath(kRejectedFile), current->version);
     removeStaging();
-    notify_({@"rejected", current->version, @""});
+    state_->notify({@"rejected", current->version, @""});
   }
   if (translocated()) {
-    notify_(failed(@"先把 Vox 拖到「應用程式」資料夾再打開，才能自動更新"));
+    state_->notify(failed(@"先把 Vox 拖到「應用程式」資料夾再打開，才能自動更新"));
     return;
   }
   if (!replaceable()) return;
-  Notify notify = notify_;
-  inBackground(^{
-    @autoreleasepool {
-      UpdateStatus status = check();
-      if (status.state.length) onMain(^{
-        notify(status);
-      });
-    }
-  });
+  std::shared_ptr<State> state = state_;
+  checkInBackground(state);
+  timer_ = [NSTimer scheduledTimerWithTimeInterval:kCheckInterval
+                                           repeats:YES
+                                             block:^(NSTimer*) {
+                                               checkInBackground(state);
+                                             }];
 }

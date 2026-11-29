@@ -4,6 +4,8 @@
 #include <bcrypt.h>
 #include <wincrypt.h>
 
+#include <chrono>
+#include <condition_variable>
 #include <filesystem>
 #include <mutex>
 #include <thread>
@@ -28,7 +30,9 @@ constexpr wchar_t kSignatureFile[] = L"\\update.sig";
 constexpr wchar_t kAttemptedFile[] = L"\\attempted";
 constexpr wchar_t kRejectedFile[] = L"\\updateRejected";
 constexpr wchar_t kUpdatedFlag[] = L" --updated";
+constexpr wchar_t kSilentFlag[] = L" /S";
 constexpr DWORD kHashChunk = 1 << 20;
+constexpr auto kCheckInterval = std::chrono::hours(1);
 
 struct Release {
   std::wstring version;
@@ -198,9 +202,21 @@ UpdateStatus check() {
   return {L"ready", release->version, {}};
 }
 
+UpdateStatus checkSafely() {
+  try {
+    return check();
+  } catch (const winrt::hresult_error& e) {
+    return failed(L"更新失敗：" + std::wstring(e.message()));
+  } catch (const std::filesystem::filesystem_error& e) {
+    return failed(L"更新失敗：檔案操作錯誤，錯誤碼 " + std::to_wstring(e.code().value()));
+  }
 }
 
-bool launchStagedUpdate() {
+bool sameStatus(const UpdateStatus& a, const UpdateStatus& b) {
+  return a.state == b.state && a.version == b.version && a.message == b.message;
+}
+
+bool runStagedInstaller(const wchar_t* flag) {
   auto release = stagedRelease();
   if (!release) return false;
   if (!newer(release->version, kVersion)) {
@@ -210,7 +226,7 @@ bool launchStagedUpdate() {
   if (readUtf8File(stagingDir() + kAttemptedFile) == release->version || !stagedInstallerValid(*release)) return false;
   writeUtf8File(stagingDir() + kAttemptedFile, release->version);
   const std::wstring installer = stagingDir() + kInstallerFile;
-  std::wstring commandLine = L"\"" + installer + L"\"" + kUpdatedFlag;
+  std::wstring commandLine = L"\"" + installer + L"\"" + flag;
   STARTUPINFOW startup{sizeof startup};
   PROCESS_INFORMATION process{};
   if (!CreateProcessW(installer.c_str(), commandLine.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &startup, &process))
@@ -220,8 +236,15 @@ bool launchStagedUpdate() {
   return true;
 }
 
+}
+
+bool launchStagedUpdate() { return runStagedInstaller(kUpdatedFlag); }
+
+bool installStagedUpdate() { return runStagedInstaller(kSilentFlag); }
+
 struct Updater::Shared {
   std::mutex mutex;
+  std::condition_variable wake;
   bool closed = false;
   Notify notify;
 };
@@ -233,6 +256,7 @@ Updater::Updater(Notify notify) : shared_(std::make_shared<Shared>()), dir_(inst
 Updater::~Updater() {
   std::lock_guard lock(shared_->mutex);
   shared_->closed = true;
+  shared_->wake.notify_all();
 }
 
 void Updater::started() {
@@ -245,15 +269,16 @@ void Updater::started() {
   }
   std::thread([shared = shared_] {
     winrt::init_apartment(winrt::apartment_type::multi_threaded);
-    UpdateStatus status;
-    try {
-      status = check();
-    } catch (const winrt::hresult_error& e) {
-      status = failed(L"更新失敗：" + std::wstring(e.message()));
-    } catch (const std::filesystem::filesystem_error& e) {
-      status = failed(L"更新失敗：檔案操作錯誤，錯誤碼 " + std::to_wstring(e.code().value()));
+    UpdateStatus last;
+    std::unique_lock lock(shared->mutex);
+    while (!shared->closed) {
+      lock.unlock();
+      UpdateStatus status = checkSafely();
+      lock.lock();
+      if (shared->closed) break;
+      if (!status.state.empty() && !sameStatus(status, last)) shared->notify(status);
+      last = status;
+      shared->wake.wait_for(lock, kCheckInterval, [&] { return shared->closed; });
     }
-    std::lock_guard lock(shared->mutex);
-    if (!shared->closed && !status.state.empty()) shared->notify(status);
   }).detach();
 }

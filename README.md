@@ -23,7 +23,7 @@ Vox 是用 C++ 寫的小程式，畫面交給系統內建的網頁元件，Windo
 
 - 需要 Windows 10 或 11（64 位元）和 WebView2 Runtime。Windows 11 內建，Windows 10 大多也已經有，沒有的話到[微軟的下載頁](https://developer.microsoft.com/microsoft-edge/webview2/)裝。
 - 不需要系統管理員權限。預設裝在 `%LOCALAPPDATA%\Programs\Vox`，安裝時可以改位置。
-- 之後會自動更新：開 Vox 時在背景下載新版的安裝程式，下次開 Vox 會先裝好新版再打開。
+- 之後會自動更新：Vox 開著時每小時檢查一次，有新版就在背景下載，關掉 Vox 時裝好。
 - 解除安裝在 Windows 的「應用程式」裡。最後會問要不要一併刪除收藏、歌單、播放紀錄和登入資料，選「否」就保留。
 
 ### Mac
@@ -32,7 +32,7 @@ Vox 是用 C++ 寫的小程式，畫面交給系統內建的網頁元件，Windo
 
 - 需要 macOS 13 以上和 Apple 晶片（M1 以後）。Intel 的 Mac 不支援，因為伴唱用的 ONNX Runtime 只出 Apple 晶片的版本。
 - Vox 沒有經過 Apple 公證，第一次打開會被擋下：到「系統設定」的「隱私權與安全性」，在說 Vox 被阻擋的那一行按「仍要打開」。之後就能直接打開。
-- 放在「應用程式」裡才會自動更新：開 Vox 時在背景下載新版，下次開 Vox 會先換成新版再打開。
+- 放在「應用程式」裡才會自動更新：Vox 開著時每小時檢查一次，有新版就在背景下載，關掉 Vox 時換成新版。
 - 解除安裝是把 Vox 從「應用程式」丟到垃圾桶；收藏、歌單這些資料在 `~/Library/Application Support/Vox`，要一併刪掉就刪這個資料夾。
 
 ## 登入是選用的
