@@ -126,7 +126,7 @@ if ($Bucket) {
 
   git -C $root tag "v$version"
   if ($LASTEXITCODE -ne 0) { throw "建立標籤 v$version 失敗" }
-  git -C $root push origin "v$version"
+  git -C $root push -q origin "v$version"
   if ($LASTEXITCODE -ne 0) { throw "推送標籤 v$version 失敗" }
   $release = Invoke-RestMethod -Method Post -Uri "https://api.github.com/repos/$repo/releases" -Headers $headers -ContentType 'application/json' `
     -Body (ConvertTo-Json @{ tag_name = "v$version"; name = "Vox $version"; generate_release_notes = $true })
