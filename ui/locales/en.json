@@ -108,7 +108,7 @@
   "error.playback": "Can't play right now. Try again later.",
 
   "karaoke.skipWait": "Skip the wait and play the original",
-  "karaoke.warning": "Karaoke prepares each song before it plays. The first time you sing a song, Vox downloads the audio and separates out the vocals, so it takes a moment. Separated songs are kept on your computer and play right away next time. Separating keeps the computer busy, so it's not recommended on slower computers.",
+  "karaoke.warning": "Karaoke needs to preprocess each song. The first time a song plays, its audio is downloaded and the vocals are separated before playback starts. Processed songs are stored on this computer and play immediately afterwards. Processing causes high CPU usage, so it's not recommended on lower-performance computers.",
   "karaoke.turnOn": "Turn on karaoke",
   "karaoke.phase.installing": "Downloading tools",
   "karaoke.phase.preparing": "Fetching audio",
@@ -117,7 +117,7 @@
   "karaoke.preparing": "Preparing karaoke: {step}",
   "karaoke.preparingShort": "Preparing karaoke",
   "karaoke.maskTitle": "Preparing the backing track for “{title}”",
-  "karaoke.maskNote": "A song's vocals are separated the first time you sing it. It's saved afterwards, so there's no wait next time.",
+  "karaoke.maskNote": "Songs are preprocessed the first time they play. The result is stored on this computer, so there's no wait afterwards.",
   "karaoke.ready": "The backing track is ready. Playing now.",
   "karaoke.unsupported": "Karaoke isn't available for {source} songs yet",
   "karaoke.failed": "Karaoke isn't available right now. Try again later.",

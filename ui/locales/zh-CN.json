@@ -102,7 +102,7 @@
   "error.playback": "暂时无法播放，请稍后再试",
 
   "karaoke.skipWait": "不等了，直接播放原唱",
-  "karaoke.warning": "伴唱需要先处理好再播放：每首歌第一次唱时，Vox 会先下载音频、把人声分离出来，所以需要等一会儿。分离好的歌会保存在电脑里，下次直接就能唱。分离时电脑会比较忙，性能较差的电脑不建议开启。",
+  "karaoke.warning": "伴唱需要预先处理：每首歌首次播放时，会先下载音频并分离人声，完成后才开始播放。处理过的歌曲会保存在这台电脑上，之后可直接播放。处理期间 CPU 占用较高，性能较低的电脑不建议开启。",
   "karaoke.turnOn": "开启伴唱",
   "karaoke.phase.installing": "下载工具",
   "karaoke.phase.preparing": "获取音频",
@@ -111,7 +111,7 @@
   "karaoke.preparing": "伴唱准备中：{step}",
   "karaoke.preparingShort": "伴唱准备中",
   "karaoke.maskTitle": "正在准备“{title}”的伴奏",
-  "karaoke.maskNote": "第一次唱的歌需要先分离人声，分离好会保存下来，下次就不用等",
+  "karaoke.maskNote": "首次播放的歌曲需要预先处理，完成后会保存在这台电脑上，之后无需再等待",
   "karaoke.ready": "伴奏已准备好，开始播放",
   "karaoke.unsupported": "{source} 的歌暂不支持伴唱",
   "karaoke.failed": "伴唱暂时无法使用，请稍后再试",
