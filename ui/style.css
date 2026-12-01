@@ -125,6 +125,7 @@ img { display: block; }
 .mask-bar { width: min(420px, 70%); height: 6px; border-radius: 3px; background: rgba(255, 255, 255, .15); overflow: hidden; }
 .mask-bar span { display: block; height: 100%; width: 0; background: var(--accent); transition: width .3s; }
 .mask-step { color: var(--sub); font-size: 16px; }
+.mask-note { color: var(--sub); font-size: 13px; text-align: center; padding: 0 24px; opacity: .75; }
 .loading-mask .btn { height: 36px; padding: 0 18px; font-size: 14px; margin-top: 8px; }
 .screen { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; container-type: size; }
 .video { position: relative; isolation: isolate; width: min(100cqw, 100cqh * 16 / 9); aspect-ratio: 16 / 9; background: #000; }

@@ -102,7 +102,7 @@
   "error.playback": "暫時無法播放，請稍後再試",
 
   "karaoke.skipWait": "不等了，直接播原唱",
-  "karaoke.warning": "效能比較差的電腦開伴唱會卡，不建議開。",
+  "karaoke.warning": "伴唱要先處理好才播：每首歌第一次唱，Vox 會先下載音訊、把人聲分離出來，所以要等一下。分好的歌會存在電腦裡，下次直接就能唱。分離的時候電腦比較忙，效能比較差的電腦不建議開。",
   "karaoke.turnOn": "開啟伴唱",
   "karaoke.phase.installing": "下載工具",
   "karaoke.phase.preparing": "取得音訊",
@@ -111,6 +111,7 @@
   "karaoke.preparing": "伴唱準備中：{step}",
   "karaoke.preparingShort": "伴唱準備中",
   "karaoke.maskTitle": "準備「{title}」的伴奏",
+  "karaoke.maskNote": "第一次唱的歌要先分離人聲，分好會存起來，下次就不用等",
   "karaoke.ready": "伴奏準備好了，開始播放",
   "karaoke.unsupported": "{source} 的歌還不能伴唱",
   "karaoke.failed": "伴唱暫時無法使用，請稍後再試",
