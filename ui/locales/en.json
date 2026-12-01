@@ -108,7 +108,7 @@
   "error.playback": "Can't play right now. Try again later.",
 
   "karaoke.skipWait": "Skip the wait and play the original",
-  "karaoke.warning": "Karaoke needs to preprocess each song. The first time a song plays, its audio is downloaded and the vocals are separated before playback starts. Processed songs are stored on this computer and play immediately afterwards. Processing causes high CPU usage, so it's not recommended on lower-performance computers.",
+  "karaoke.warning": "Karaoke needs to preprocess each song. The first time a song plays, its audio is downloaded and the vocals are separated before playback starts. Processed songs are stored on this computer and play immediately afterwards. Processing puts a heavy load on the system, so it's not recommended on lower-performance computers.",
   "karaoke.turnOn": "Turn on karaoke",
   "karaoke.phase.installing": "Downloading tools",
   "karaoke.phase.preparing": "Fetching audio",
