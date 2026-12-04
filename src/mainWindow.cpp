@@ -25,6 +25,7 @@ constexpr wchar_t kHostName[] = APP_ID L".localhost";
 constexpr wchar_t kStemsHostName[] = L"stems." APP_ID L".localhost";
 constexpr wchar_t kPageUrl[] = L"https://" APP_ID L".localhost/index.html";
 constexpr wchar_t kPageOrigin[] = L"https://" APP_ID L".localhost/";
+constexpr wchar_t kPageSite[] = L"https://" APP_ID L".localhost";
 constexpr wchar_t kPitchWorkletPath[] = L"/" APP_ID L"-pitch-worklet.js";
 constexpr wchar_t kPitchWorkletFile[] = L"\\" APP_ID L"-pitch-worklet.js";
 constexpr const wchar_t* kPitchWorkletOrigins[] = {L"https://www.youtube.com", L"https://open.spotify.com"};
@@ -186,6 +187,7 @@ void MainWindow::registerMethods() {
     result.SetNamedValue(L"desktopLyrics", desktopLyricsState());
     result.SetNamedValue(L"window", windowState());
     result.SetNamedValue(L"stems", JsonValue::CreateStringValue(std::wstring(L"https://") + kStemsHostName));
+    result.SetNamedValue(L"outputDevices", JsonValue::CreateBooleanValue(true));
     return result;
   });
   bridge_->on(L"language.get", [this](const JsonObject&) { return languageState(); });
@@ -455,13 +457,25 @@ void MainWindow::createWebView() {
                          .Get(),
                        nullptr);
 
-                     return webview_->AddScriptToExecuteOnDocumentCreated(
-                       script.c_str(),
-                       Callback<ICoreWebView2AddScriptToExecuteOnDocumentCreatedCompletedHandler>(
-                         [this](HRESULT added, LPCWSTR) -> HRESULT {
-                           if (FAILED(added)) return fatal(Text::StepInjectScript, added);
-                           return webview_->Navigate(kPageUrl);
-                         })
+                     ComPtr<ICoreWebView2_13> webview13;
+                     webview_.As(&webview13);
+                     ComPtr<ICoreWebView2Profile> profile;
+                     webview13->get_Profile(&profile);
+                     ComPtr<ICoreWebView2Profile4> profile4;
+                     profile.As(&profile4);
+                     return profile4->SetPermissionState(
+                       COREWEBVIEW2_PERMISSION_KIND_MICROPHONE, kPageSite, COREWEBVIEW2_PERMISSION_STATE_ALLOW,
+                       Callback<ICoreWebView2SetPermissionStateCompletedHandler>([this, script](HRESULT allowed) -> HRESULT {
+                         if (FAILED(allowed)) return fatal(Text::StepListOutputDevices, allowed);
+                         return webview_->AddScriptToExecuteOnDocumentCreated(
+                           script.c_str(),
+                           Callback<ICoreWebView2AddScriptToExecuteOnDocumentCreatedCompletedHandler>(
+                             [this](HRESULT added, LPCWSTR) -> HRESULT {
+                               if (FAILED(added)) return fatal(Text::StepInjectScript, added);
+                               return webview_->Navigate(kPageUrl);
+                             })
+                             .Get());
+                       })
                          .Get());
                    })
                    .Get());

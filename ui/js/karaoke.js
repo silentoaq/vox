@@ -4,53 +4,79 @@ const SAMPLE_RATE = 44100;
 const LOOKAHEAD_SEGMENTS = 2;
 const DRIFT_SECONDS = 0.05;
 const START_LEAD_SECONDS = 0.05;
+const TRACKS = ['acc', 'voc'];
+const SILENT_SINK = { type: 'none' };
 
 const segmentName = (stem, index) => `${stem}_${String(index).padStart(4, '0')}.opus`;
+const sinkKey = (output) => (output === null ? 'none' : `device:${output}`);
 
 export function createKaraoke() {
   let stems = null;
-  let ctx = null;
-  let master = null;
-  let accompaniment = null;
-  let vocals = null;
-  let effects = null;
+  let outputs = { acc: '', voc: '' };
+  let lanes = [];
   let volume = 0.6;
   let vocal = 0;
   let effectSettings = null;
   let semitones = 0;
   let song = null;
   let playing = null;
+  const decoders = new Map();
   const known = new Map();
   const loadedListeners = [];
 
-  function ensureContext() {
-    if (ctx) return;
-    ctx = new AudioContext();
-    master = ctx.createGain();
-    accompaniment = ctx.createGain();
-    vocals = ctx.createGain();
-    effects = createEffectsGraph(ctx, ctx.destination, location.origin + PITCH_WORKLET_PATH);
-    accompaniment.connect(master);
-    vocals.connect(master);
+  function createLane(output, tracks) {
+    const ctx = new AudioContext(output === '' ? {} : { sinkId: SILENT_SINK });
+    if (output) ctx.setSinkId(output).catch((e) => console.error(`伴唱輸出裝置 ${output} 切換失敗`, e));
+    const master = ctx.createGain();
+    const effects = createEffectsGraph(ctx, ctx.destination, location.origin + PITCH_WORKLET_PATH);
     master.connect(effects.input);
     master.gain.value = volume;
-    vocals.gain.value = vocal;
     if (effectSettings) effects.apply(effectSettings);
     effects.setPitch(semitones);
+    const gains = {};
+    for (const track of tracks) {
+      gains[track] = ctx.createGain();
+      gains[track].connect(master);
+    }
+    if (gains.voc) gains.voc.gain.value = vocal;
+    return { ctx, master, effects, gains };
+  }
+
+  function ensureLanes() {
+    if (lanes.length) return;
+    const groups = new Map();
+    for (const track of TRACKS) {
+      const key = sinkKey(outputs[track]);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(track);
+    }
+    lanes = [...groups.values()].map((tracks) => createLane(outputs[tracks[0]], tracks));
+  }
+
+  function closeLanes() {
+    stop();
+    for (const lane of lanes) lane.ctx.close();
+    lanes = [];
+  }
+
+  function decode(data) {
+    const rate = lanes[0].ctx.sampleRate;
+    if (!decoders.has(rate)) decoders.set(rate, new OfflineAudioContext({ numberOfChannels: 2, length: 1, sampleRate: rate }));
+    return decoders.get(rate).decodeAudioData(data);
   }
 
   const segmentAt = (seconds) => Math.floor((seconds * SAMPLE_RATE) / song.stride);
   const segmentStart = (index) => (index * song.stride) / SAMPLE_RATE;
-  const position = () => playing.anchorPosition + (ctx.currentTime - playing.anchorTime);
-  const heard = () => position() - effects.latency();
+  const latency = () => lanes[0].effects.latency();
+  const heard = (clock) => playing.anchorPosition + (clock.lane.ctx.currentTime - clock.anchorTime) - latency();
 
   async function load(index) {
     if (!song.ready.has(index) || song.buffers.has(index) || song.loading.has(index)) return;
     const current = song;
     current.loading.add(index);
-    const responses = await Promise.all(['acc', 'voc'].map((stem) => fetch(`${stems}/${current.id}/${segmentName(stem, index)}`)));
+    const responses = await Promise.all(TRACKS.map((stem) => fetch(`${stems}/${current.id}/${segmentName(stem, index)}`)));
     for (const res of responses) if (!res.ok) throw new Error(`伴唱第 ${index} 段讀不到：${res.status}`);
-    const [acc, voc] = await Promise.all(responses.map(async (res) => ctx.decodeAudioData(await res.arrayBuffer())));
+    const [acc, voc] = await Promise.all(responses.map(async (res) => decode(await res.arrayBuffer())));
     current.loading.delete(index);
     current.buffers.set(index, { acc, voc });
     if (song !== current) return;
@@ -60,22 +86,20 @@ export function createKaraoke() {
 
   function schedule() {
     if (!playing) return;
-    const now = ctx.currentTime;
     for (const [index, buffers] of song.buffers) {
       if (playing.scheduled.has(index)) continue;
-      const ideal = playing.anchorTime + (segmentStart(index) - playing.anchorPosition);
-      if (ideal + buffers.acc.duration <= now) continue;
-      const at = Math.max(ideal, now + START_LEAD_SECONDS);
-      const offset = at - ideal;
-      for (const [buffer, target] of [
-        [buffers.acc, accompaniment],
-        [buffers.voc, vocals]
-      ]) {
-        const source = ctx.createBufferSource();
-        source.buffer = buffer;
-        source.connect(target);
-        source.start(at, offset);
-        playing.sources.push(source);
+      for (const clock of playing.clocks) {
+        const now = clock.lane.ctx.currentTime;
+        const ideal = clock.anchorTime + (segmentStart(index) - playing.anchorPosition);
+        if (ideal + buffers.acc.duration <= now) continue;
+        const at = Math.max(ideal, now + START_LEAD_SECONDS);
+        for (const [track, gain] of Object.entries(clock.lane.gains)) {
+          const source = clock.lane.ctx.createBufferSource();
+          source.buffer = buffers[track];
+          source.connect(gain);
+          source.start(at, at - ideal);
+          playing.sources.push(source);
+        }
       }
       playing.scheduled.add(index);
     }
@@ -90,8 +114,8 @@ export function createKaraoke() {
   function start(seconds) {
     stop();
     playing = {
-      anchorTime: ctx.currentTime + START_LEAD_SECONDS,
-      anchorPosition: seconds + START_LEAD_SECONDS + effects.latency(),
+      anchorPosition: seconds + START_LEAD_SECONDS + latency(),
+      clocks: lanes.map((lane) => ({ lane, anchorTime: lane.ctx.currentTime + START_LEAD_SECONDS })),
       sources: [],
       scheduled: new Set()
     };
@@ -101,6 +125,15 @@ export function createKaraoke() {
   return {
     setStems(url) {
       stems = url;
+    },
+    setOutputs(next) {
+      if (TRACKS.every((track) => next[track] === outputs[track])) return;
+      outputs = { ...next };
+      if (!lanes.length) return;
+      const at = playing ? heard(playing.clocks[0]) : null;
+      closeLanes();
+      ensureLanes();
+      if (at !== null) start(at);
     },
     setSong(id) {
       stop();
@@ -136,8 +169,8 @@ export function createKaraoke() {
     onLoaded: (listener) => loadedListeners.push(listener),
     sync(seconds, isPlaying) {
       if (!song || !song.stride) return false;
-      ensureContext();
-      if (ctx.state === 'suspended') ctx.resume();
+      ensureLanes();
+      for (const lane of lanes) if (lane.ctx.state === 'suspended') lane.ctx.resume();
       const index = segmentAt(seconds);
       for (let i = index; i <= index + LOOKAHEAD_SEGMENTS; i++) load(i);
       if (!song.buffers.has(index)) {
@@ -148,27 +181,27 @@ export function createKaraoke() {
         stop();
         return true;
       }
-      if (!playing || Math.abs(heard() - seconds) > DRIFT_SECONDS) start(seconds);
+      if (!playing || playing.clocks.some((clock) => Math.abs(heard(clock) - seconds) > DRIFT_SECONDS)) start(seconds);
       else schedule();
       return true;
     },
     setVolume(value) {
       volume = value;
-      if (master) master.gain.value = value;
+      for (const lane of lanes) lane.master.gain.value = value;
     },
     setVocal(value) {
       vocal = value;
-      if (vocals) vocals.gain.value = value;
+      for (const lane of lanes) if (lane.gains.voc) lane.gains.voc.gain.value = value;
     },
     setEffects(settings) {
       effectSettings = settings;
-      if (effects) effects.apply(settings);
+      for (const lane of lanes) lane.effects.apply(settings);
     },
     setPitch(value) {
       semitones = value;
-      if (!effects) return;
-      const at = playing ? heard() : null;
-      effects.setPitch(value);
+      if (!lanes.length) return;
+      const at = playing ? heard(playing.clocks[0]) : null;
+      for (const lane of lanes) lane.effects.setPitch(value);
       if (at !== null) start(at);
     }
   };

@@ -7,6 +7,7 @@ import { LANGUAGES, SYSTEM_LANGUAGE, language, t } from './i18n.js';
 import { createKaraoke } from './karaoke.js';
 import { library, loadLibrary } from './library.js';
 import { createNowPlaying } from './nowPlaying.js';
+import { OUTPUT_TRACKS, createOutputs } from './outputs.js';
 import { RequestError } from './requestError.js';
 import { createLyricStyle } from './lyricStyle.js';
 import { inScript, lyricsFor } from './lyrics/lyrics.js';
@@ -92,6 +93,8 @@ let menu = null;
 let renameTimer = 0;
 let openAccount = null;
 let languageOpen = false;
+let outputOpen = null;
+let outputTargets = { acc: '', voc: '' };
 let upNext = null;
 let currentAuto = false;
 let radioFor = null;
@@ -110,6 +113,7 @@ let embedMuted = false;
 let holding = false;
 const karaokeStatus = new Map();
 const karaoke = createKaraoke();
+const outputs = createOutputs(applyOutputs);
 const shown = new Map();
 const band = createStageBand($('band'));
 const lyricStyle = createLyricStyle({
@@ -445,6 +449,7 @@ function renderAccount() {
   $('settingsToggle').classList.toggle('expired', expired);
   $('accountRows').innerHTML = sources.map(accountRowHtml).join('');
   renderLanguagePicker();
+  renderOutputPickers();
   const preview = previewOnly(searchSource.id);
   $('pickHint').hidden = !preview;
   if (preview)
@@ -464,6 +469,41 @@ function renderLanguagePicker() {
         `<button class="select-option${option.id === language.setting() ? ' on' : ''}" data-language="${option.id}">${option.name}</button>`
     )
     .join('');
+}
+
+function renderOutputPickers() {
+  for (const track of OUTPUT_TRACKS) {
+    const chosen = outputs.chosen(track);
+    const device = outputs.present(track);
+    const name = chosen ? (device?.name ?? chosen.name) : t('output.system');
+    const note = chosen ? (device ? '' : t('output.notFound')) : outputs.systemName();
+    $(`${track}Output`).innerHTML = `<span class="select-name${chosen ? '' : ' fixed'}">${escapeHtml(name)}</span>
+      <span class="select-note${chosen && !device ? ' missing' : ''}">${escapeHtml(note)}</span>${CHEVRON}`;
+    $(`${track}Output`).classList.toggle('open', outputOpen === track);
+    $(`${track}OutputList`).hidden = outputOpen !== track;
+    $(`${track}OutputList`).innerHTML = [{ id: '', name: t('output.system') }, ...outputs.devices()]
+      .map(
+        (option) =>
+          `<button class="select-option${option.id === (chosen?.id ?? '') ? ' on' : ''}" data-output-track="${track}"
+            data-output-id="${escapeHtml(option.id)}">${escapeHtml(option.name)}</button>`
+      )
+      .join('');
+  }
+}
+
+function warnMissingOutputs(before) {
+  if (!karaokeOn) return;
+  for (const track of OUTPUT_TRACKS)
+    if (outputTargets[track] === null && before?.[track] !== null)
+      toast(t(`output.missing.${track}`, { name: outputs.chosen(track).name }));
+}
+
+function applyOutputs() {
+  const before = outputTargets;
+  outputTargets = Object.fromEntries(OUTPUT_TRACKS.map((track) => [track, outputs.target(track)]));
+  karaoke.setOutputs(outputTargets);
+  warnMissingOutputs(before);
+  renderOutputPickers();
 }
 
 function renderLanguage() {
@@ -1512,12 +1552,29 @@ $('styleToggle').addEventListener('click', () => {
 $('settingsToggle').addEventListener('click', () => {
   if (!togglePopover('settings')) return;
   languageOpen = false;
+  outputOpen = null;
   renderAccount();
 });
 $('settings').addEventListener('click', (e) => {
   if (e.target.closest('#languageCurrent')) {
     languageOpen = !languageOpen;
+    outputOpen = null;
     renderLanguagePicker();
+    renderOutputPickers();
+    return;
+  }
+  const outputCurrent = e.target.closest('[data-output-open]');
+  if (outputCurrent) {
+    outputOpen = outputOpen === outputCurrent.dataset.outputOpen ? null : outputCurrent.dataset.outputOpen;
+    languageOpen = false;
+    renderLanguagePicker();
+    renderOutputPickers();
+    return;
+  }
+  const outputOption = e.target.closest('[data-output-id]');
+  if (outputOption) {
+    outputOpen = null;
+    outputs.choose(outputOption.dataset.outputTrack, outputOption.dataset.outputId);
     return;
   }
   const option = e.target.closest('[data-language]');
@@ -1621,6 +1678,7 @@ $('kToggle').addEventListener('click', () => {
 function setKaraoke(on) {
   karaokeOn = on;
   saveFlag(KARAOKE_KEY, karaokeOn);
+  warnMissingOutputs(null);
   karaoke.setSong(current?.source === 'ytm' ? current.id : null);
   setEmbedMuted(false);
   if (karaokeOn && current?.source === 'ytm') {
@@ -1759,6 +1817,9 @@ on('window', applyWindow);
 
 const started = await call('ready');
 karaoke.setStems(started.stems);
+if (typeof started.outputDevices !== 'boolean') throw new Error('Vox 沒有回報能不能選輸出裝置');
+$('outputSection').hidden = !started.outputDevices;
+if (started.outputDevices) await outputs.start();
 desktop = started.desktopLyrics;
 applyWindow(started.window);
 await loadLibrary();
