@@ -91,11 +91,12 @@
     </div>
   </div>
 
-  <div class="fx output-panel" id="outputPanel" hidden>
-    <div class="fx-title" data-i18n="output.track.acc"></div>
-    <div class="fx-row" id="accOutputs"></div>
-    <div class="fx-title" data-i18n="output.track.voc"></div>
-    <div class="fx-row" id="vocOutputs"></div>
+  <div class="menu output-menu" id="outputPanel" hidden>
+    <div class="menu-title" data-i18n="output.track.acc"></div>
+    <div id="accOutputs"></div>
+    <div class="menu-sep"></div>
+    <div class="menu-title" data-i18n="output.track.voc"></div>
+    <div id="vocOutputs"></div>
   </div>
 
   <div class="fx" id="fx" hidden>
@@ -192,7 +193,7 @@
             <button class="text-key" id="keyUp" data-i18n="key.up"></button>
           </div>
           <button class="text-key" id="fxToggle" data-i18n="key.effects"></button>
-          <button class="text-key" id="outputToggle" data-i18n="key.output" hidden></button>
+          <button class="drop" id="outputToggle" hidden><span data-i18n="key.output"></span><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg></button>
         </div>
         <div class="volume">
           <span data-i18n="bar.volume"></span>

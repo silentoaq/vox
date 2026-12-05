@@ -474,17 +474,22 @@ function renderOutputs() {
     const chosen = outputs.chosen(track);
     const options = [{ id: '', name: t('output.system') }, ...outputs.devices()].map(
       (option) =>
-        `<button class="seg${option.id === (chosen?.id ?? '') ? ' on' : ''}" data-output-track="${track}"
-          data-output-id="${escapeHtml(option.id)}"><span class="seg-name">${escapeHtml(option.name)}</span></button>`
+        `<button class="${option.id === (chosen?.id ?? '') ? 'on' : ''}" data-output-track="${track}"
+          data-output-id="${escapeHtml(option.id)}"><span class="option-name">${escapeHtml(option.name)}</span></button>`
     );
     if (outputTargets[track] === null)
       options.push(
-        `<button class="seg on missing" disabled><span class="seg-name">${escapeHtml(chosen.name)}</span><span>${t('output.notFound')}</span></button>`
+        `<button class="missing" disabled><span class="option-name">${escapeHtml(chosen.name)}</span><span>${t('output.notFound')}</span></button>`
       );
     $(`${track}Outputs`).innerHTML = options.join('');
   }
   $('outputToggle').classList.toggle('on', OUTPUT_TRACKS.some((track) => outputs.chosen(track)));
   $('outputToggle').classList.toggle('missing', OUTPUT_TRACKS.some((track) => outputTargets[track] === null));
+  if ($('outputPanel').hidden) return;
+  const anchor = $('outputToggle').getBoundingClientRect();
+  const box = $('outputPanel').getBoundingClientRect();
+  $('outputPanel').style.left = `${Math.max(8, anchor.right - box.width)}px`;
+  $('outputPanel').style.top = `${anchor.top - box.height - 6}px`;
 }
 
 function warnMissingOutputs(before) {
@@ -1558,7 +1563,9 @@ $('outputToggle').addEventListener('click', () => {
 });
 $('outputPanel').addEventListener('click', (e) => {
   const option = e.target.closest('[data-output-id]');
-  if (option) outputs.choose(option.dataset.outputTrack, option.dataset.outputId);
+  if (!option) return;
+  $('outputPanel').hidden = true;
+  outputs.choose(option.dataset.outputTrack, option.dataset.outputId);
 });
 $('settings').addEventListener('click', (e) => {
   if (e.target.closest('#languageCurrent')) {
