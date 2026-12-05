@@ -282,16 +282,10 @@ img { display: block; }
   text-align: left; font-size: 13px; cursor: pointer; }
 .select-option:hover { background: var(--hover); }
 .select-option.on { color: var(--accent); }
-.select-note.missing { color: var(--danger); }
-.output-row { display: flex; align-items: flex-start; gap: 10px; }
-.output-row .select { flex: 1; min-width: 0; }
-.output-label { flex: none; width: 40px; height: 36px; display: flex; align-items: center; color: var(--sub); font-size: 13px; }
-:root:lang(en) .output-label { width: 92px; }
-.output-row .select-name, .output-row .select-note { flex: 0 1 auto; }
-.output-row .select-name.fixed, .output-row .select-note.missing { flex: none; }
-.output-row .select-name, .output-row .select-note, .output-row .select-option { min-width: 0; overflow: hidden;
-  text-overflow: ellipsis; white-space: nowrap; }
-.output-row .select-current svg { margin-left: auto; }
+.output-panel .fx-row { flex-direction: column; }
+.output-panel .seg { display: flex; align-items: center; gap: 8px; }
+.seg-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.seg.missing, .seg.missing:hover { border-color: var(--danger); color: var(--danger); cursor: default; }
 .style-panel { top: 56px; bottom: auto; right: calc(var(--queue-width) + 16px); width: 440px; padding: 14px 0 0; display: flex;
   flex-direction: column; max-height: calc(100vh - var(--bar-height) - 72px); }
 .style-panel .color-preview { margin: 0 16px 12px; flex: none; }
@@ -367,6 +361,7 @@ input.hue[type=range]::-webkit-slider-thumb { width: 8px; height: 20px; margin-t
 .text-key.on:hover { color: var(--accent); filter: brightness(1.2); }
 .text-key:disabled { opacity: .45; cursor: default; }
 .text-key.on { color: var(--accent); }
+.text-key.missing, .text-key.missing:hover:not(:disabled) { color: var(--danger); filter: none; }
 #repeatToggle { padding: 0 8px; }
 #repeatToggle svg { display: block; width: 22px; height: 22px; fill: currentColor; }
 .play { width: 44px; height: 44px; border: 0; border-radius: 50%; background: #fff; color: #000; display: grid; place-items: center;

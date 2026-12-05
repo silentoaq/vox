@@ -89,23 +89,13 @@
       <button class="select-current" id="languageCurrent"></button>
       <div class="select-list" id="languageList" hidden></div>
     </div>
-    <div id="outputSection" hidden>
-      <div class="fx-title" data-i18n="output.title"></div>
-      <div class="output-row">
-        <span class="output-label" data-i18n="output.track.acc"></span>
-        <div class="select">
-          <button class="select-current" id="accOutput" data-output-open="acc"></button>
-          <div class="select-list" id="accOutputList" hidden></div>
-        </div>
-      </div>
-      <div class="output-row">
-        <span class="output-label" data-i18n="output.track.voc"></span>
-        <div class="select">
-          <button class="select-current" id="vocOutput" data-output-open="voc"></button>
-          <div class="select-list" id="vocOutputList" hidden></div>
-        </div>
-      </div>
-    </div>
+  </div>
+
+  <div class="fx output-panel" id="outputPanel" hidden>
+    <div class="fx-title" data-i18n="output.track.acc"></div>
+    <div class="fx-row" id="accOutputs"></div>
+    <div class="fx-title" data-i18n="output.track.voc"></div>
+    <div class="fx-row" id="vocOutputs"></div>
   </div>
 
   <div class="fx" id="fx" hidden>
@@ -187,6 +177,7 @@
         <div class="extra-keys">
           <button class="text-key" id="kToggle" data-i18n="key.karaoke"></button>
           <button class="text-key" id="dlToggle"></button>
+          <button class="text-key" id="outputToggle" data-i18n="key.output" hidden></button>
         </div>
         <div class="volume" id="vocalRow">
           <span data-i18n="bar.vocal"></span>

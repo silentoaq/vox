@@ -49,7 +49,7 @@ const REPEAT_MODES = ['off', 'all', 'one'];
 const QUEUE_LABEL = { key: 'tab.queue' };
 const ASSUMED_DEVICE_RATE = 48000;
 const FRAME_PITCH_LATENCY_MS = (PITCH_LATENCY_FRAMES / ASSUMED_DEVICE_RATE) * 1000;
-const POPOVERS = ['fx', 'stylePanel', 'settings'];
+const POPOVERS = ['fx', 'stylePanel', 'settings', 'outputPanel'];
 const PLAY_ICON = '<svg viewBox="0 0 24 24"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>';
 const PAUSE_ICON = '<svg viewBox="0 0 24 24"><rect x="6" y="5" width="4.5" height="14" rx="1"/><rect x="13.5" y="5" width="4.5" height="14" rx="1"/></svg>';
 const REPEAT_PATH = 'M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z';
@@ -93,7 +93,6 @@ let menu = null;
 let renameTimer = 0;
 let openAccount = null;
 let languageOpen = false;
-let outputOpen = null;
 let outputTargets = { acc: '', voc: '' };
 let upNext = null;
 let currentAuto = false;
@@ -449,7 +448,6 @@ function renderAccount() {
   $('settingsToggle').classList.toggle('expired', expired);
   $('accountRows').innerHTML = sources.map(accountRowHtml).join('');
   renderLanguagePicker();
-  renderOutputPickers();
   const preview = previewOnly(searchSource.id);
   $('pickHint').hidden = !preview;
   if (preview)
@@ -471,24 +469,22 @@ function renderLanguagePicker() {
     .join('');
 }
 
-function renderOutputPickers() {
+function renderOutputs() {
   for (const track of OUTPUT_TRACKS) {
     const chosen = outputs.chosen(track);
-    const device = outputs.present(track);
-    const name = chosen ? (device?.name ?? chosen.name) : t('output.system');
-    const note = chosen ? (device ? '' : t('output.notFound')) : outputs.systemName();
-    $(`${track}Output`).innerHTML = `<span class="select-name${chosen ? '' : ' fixed'}">${escapeHtml(name)}</span>
-      <span class="select-note${chosen && !device ? ' missing' : ''}">${escapeHtml(note)}</span>${CHEVRON}`;
-    $(`${track}Output`).classList.toggle('open', outputOpen === track);
-    $(`${track}OutputList`).hidden = outputOpen !== track;
-    $(`${track}OutputList`).innerHTML = [{ id: '', name: t('output.system') }, ...outputs.devices()]
-      .map(
-        (option) =>
-          `<button class="select-option${option.id === (chosen?.id ?? '') ? ' on' : ''}" data-output-track="${track}"
-            data-output-id="${escapeHtml(option.id)}">${escapeHtml(option.name)}</button>`
-      )
-      .join('');
+    const options = [{ id: '', name: t('output.system') }, ...outputs.devices()].map(
+      (option) =>
+        `<button class="seg${option.id === (chosen?.id ?? '') ? ' on' : ''}" data-output-track="${track}"
+          data-output-id="${escapeHtml(option.id)}"><span class="seg-name">${escapeHtml(option.name)}</span></button>`
+    );
+    if (outputTargets[track] === null)
+      options.push(
+        `<button class="seg on missing" disabled><span class="seg-name">${escapeHtml(chosen.name)}</span><span>${t('output.notFound')}</span></button>`
+      );
+    $(`${track}Outputs`).innerHTML = options.join('');
   }
+  $('outputToggle').classList.toggle('on', OUTPUT_TRACKS.some((track) => outputs.chosen(track)));
+  $('outputToggle').classList.toggle('missing', OUTPUT_TRACKS.some((track) => outputTargets[track] === null));
 }
 
 function warnMissingOutputs(before) {
@@ -503,7 +499,7 @@ function applyOutputs() {
   outputTargets = Object.fromEntries(OUTPUT_TRACKS.map((track) => [track, outputs.target(track)]));
   karaoke.setOutputs(outputTargets);
   warnMissingOutputs(before);
-  renderOutputPickers();
+  renderOutputs();
 }
 
 function renderLanguage() {
@@ -596,6 +592,8 @@ function renderKaraoke() {
   $('kToggle').style.setProperty('--p', `${Math.round((loading?.progress ?? 0) * 100)}%`);
   $('vocal').disabled = !karaokeOn;
   $('vocalRow').classList.toggle('off', !karaokeOn);
+  $('outputToggle').disabled = !karaokeOn;
+  if (!karaokeOn) $('outputPanel').hidden = true;
   syncKaraokeTicker();
 }
 
@@ -1552,29 +1550,20 @@ $('styleToggle').addEventListener('click', () => {
 $('settingsToggle').addEventListener('click', () => {
   if (!togglePopover('settings')) return;
   languageOpen = false;
-  outputOpen = null;
   renderAccount();
+});
+$('outputToggle').addEventListener('click', () => {
+  togglePopover('outputPanel');
+  renderOutputs();
+});
+$('outputPanel').addEventListener('click', (e) => {
+  const option = e.target.closest('[data-output-id]');
+  if (option) outputs.choose(option.dataset.outputTrack, option.dataset.outputId);
 });
 $('settings').addEventListener('click', (e) => {
   if (e.target.closest('#languageCurrent')) {
     languageOpen = !languageOpen;
-    outputOpen = null;
     renderLanguagePicker();
-    renderOutputPickers();
-    return;
-  }
-  const outputCurrent = e.target.closest('[data-output-open]');
-  if (outputCurrent) {
-    outputOpen = outputOpen === outputCurrent.dataset.outputOpen ? null : outputCurrent.dataset.outputOpen;
-    languageOpen = false;
-    renderLanguagePicker();
-    renderOutputPickers();
-    return;
-  }
-  const outputOption = e.target.closest('[data-output-id]');
-  if (outputOption) {
-    outputOpen = null;
-    outputs.choose(outputOption.dataset.outputTrack, outputOption.dataset.outputId);
     return;
   }
   const option = e.target.closest('[data-language]');
@@ -1615,6 +1604,7 @@ document.addEventListener('pointerdown', (e) => {
   if (!$('fx').hidden && !e.target.closest('#fx, #fxToggle')) $('fx').hidden = true;
   if (!$('stylePanel').hidden && !e.target.closest('#stylePanel, #styleToggle')) $('stylePanel').hidden = true;
   if (!$('settings').hidden && !e.target.closest('#settings, #settingsToggle')) $('settings').hidden = true;
+  if (!$('outputPanel').hidden && !e.target.closest('#outputPanel, #outputToggle')) $('outputPanel').hidden = true;
   if (!$('menu').hidden && !e.target.closest('#menu, [data-act=more]')) closeMenu();
 });
 $('dlToggle').addEventListener('click', async () => {
@@ -1818,7 +1808,7 @@ on('window', applyWindow);
 const started = await call('ready');
 karaoke.setStems(started.stems);
 if (typeof started.outputDevices !== 'boolean') throw new Error('Vox 沒有回報能不能選輸出裝置');
-$('outputSection').hidden = !started.outputDevices;
+$('outputToggle').hidden = !started.outputDevices;
 if (started.outputDevices) await outputs.start();
 desktop = started.desktopLyrics;
 applyWindow(started.window);
