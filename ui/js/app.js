@@ -93,7 +93,8 @@ let menu = null;
 let renameTimer = 0;
 let openAccount = null;
 let languageOpen = false;
-let outputTargets = { acc: '', voc: '' };
+let outputState = { acc: '', voc: '', cableMissing: false };
+let cableInstalling = false;
 let upNext = null;
 let currentAuto = false;
 let radioFor = null;
@@ -477,14 +478,18 @@ function renderOutputs() {
         `<button class="${option.id === (chosen?.id ?? '') ? 'on' : ''}" data-output-track="${track}"
           data-output-id="${escapeHtml(option.id)}"><span class="option-name">${escapeHtml(option.name)}</span></button>`
     );
-    if (outputTargets[track] === null)
+    if (outputState[track] === null)
       options.push(
         `<button class="missing" disabled><span class="option-name">${escapeHtml(chosen.name)}</span><span>${t('output.notFound')}</span></button>`
       );
     $(`${track}Outputs`).innerHTML = options.join('');
   }
-  $('outputToggle').classList.toggle('on', OUTPUT_TRACKS.some((track) => outputs.chosen(track)));
-  $('outputToggle').classList.toggle('missing', OUTPUT_TRACKS.some((track) => outputTargets[track] === null));
+  $('streamOutputs').innerHTML = streamOutputsHtml();
+  $('outputToggle').classList.toggle('on', OUTPUT_TRACKS.some((track) => outputs.chosen(track)) || outputs.streamCopy());
+  $('outputToggle').classList.toggle(
+    'missing',
+    OUTPUT_TRACKS.some((track) => outputState[track] === null) || outputState.cableMissing
+  );
   if ($('outputPanel').hidden) return;
   const anchor = $('outputToggle').getBoundingClientRect();
   const box = $('outputPanel').getBoundingClientRect();
@@ -492,19 +497,60 @@ function renderOutputs() {
   $('outputPanel').style.top = `${anchor.top - box.height - 6}px`;
 }
 
+function streamOutputsHtml() {
+  const copy = outputs.streamCopy();
+  const found = outputs.cableFound();
+  const parts = [];
+  if (found || copy)
+    parts.push(
+      `<button class="${copy ? 'on' : ''}${found ? '' : ' missing'}" data-stream-copy><span class="option-name">${t('output.stream.copy')}</span>${
+        found ? '' : `<span>${t('output.notFound')}</span>`
+      }</button>`
+    );
+  if (!found)
+    parts.push(
+      `<button data-cable-install${cableInstalling ? ' disabled' : ''}><span class="option-name">${t(
+        cableInstalling ? 'output.stream.installing' : 'output.stream.install'
+      )}</span></button>`
+    );
+  return parts.join('');
+}
+
 function warnMissingOutputs(before) {
   if (!karaokeOn) return;
   for (const track of OUTPUT_TRACKS)
-    if (outputTargets[track] === null && before?.[track] !== null)
+    if (outputState[track] === null && before?.[track] !== null)
       toast(t(`output.missing.${track}`, { name: outputs.chosen(track).name }));
+  if (outputState.cableMissing && !before?.cableMissing) toast(t('output.missing.cable'));
 }
 
 function applyOutputs() {
-  const before = outputTargets;
-  outputTargets = Object.fromEntries(OUTPUT_TRACKS.map((track) => [track, outputs.target(track)]));
-  karaoke.setOutputs(outputTargets);
+  const before = outputState;
+  outputState = {
+    ...Object.fromEntries(OUTPUT_TRACKS.map((track) => [track, outputs.target(track)])),
+    cableMissing: outputs.streamCopy() && !outputs.cableFound()
+  };
+  karaoke.setOutputs(outputs.targets());
   warnMissingOutputs(before);
   renderOutputs();
+}
+
+async function installCable() {
+  cableInstalling = true;
+  renderOutputs();
+  try {
+    const result = await call('vbcable.install');
+    if (!result.cancelled) {
+      outputs.setStreamCopy(true);
+      toast(t('output.stream.installed'));
+    }
+  } catch (e) {
+    console.error('VB-Cable 安裝失敗', e);
+    toast(e.message);
+  } finally {
+    cableInstalling = false;
+    renderOutputs();
+  }
 }
 
 function renderLanguage() {
@@ -1562,6 +1608,16 @@ $('outputToggle').addEventListener('click', () => {
   renderOutputs();
 });
 $('outputPanel').addEventListener('click', (e) => {
+  if (e.target.closest('[data-stream-copy]')) {
+    $('outputPanel').hidden = true;
+    outputs.setStreamCopy(!outputs.streamCopy());
+    return;
+  }
+  if (e.target.closest('[data-cable-install]')) {
+    $('outputPanel').hidden = true;
+    installCable();
+    return;
+  }
   const option = e.target.closest('[data-output-id]');
   if (!option) return;
   $('outputPanel').hidden = true;

@@ -1,7 +1,6 @@
 #include "updater.h"
 
 #include <windows.h>
-#include <bcrypt.h>
 #include <wincrypt.h>
 
 #include <chrono>
@@ -17,6 +16,7 @@
 #include "files.h"
 #include "http.h"
 #include "install.h"
+#include "sha256.h"
 #include "version.h"
 
 using winrt::Windows::Data::Json::JsonObject;
@@ -31,7 +31,6 @@ constexpr wchar_t kAttemptedFile[] = L"\\attempted";
 constexpr wchar_t kRejectedFile[] = L"\\updateRejected";
 constexpr wchar_t kUpdatedFlag[] = L" --updated";
 constexpr wchar_t kSilentFlag[] = L" /S";
-constexpr DWORD kHashChunk = 1 << 20;
 constexpr auto kCheckInterval = std::chrono::hours(1);
 
 struct Release {
@@ -58,52 +57,6 @@ std::vector<int> versionParts(const std::wstring& text) {
 }
 
 bool newer(const std::wstring& candidate, const std::wstring& base) { return versionParts(candidate) > versionParts(base); }
-
-class Sha256 {
-public:
-  Sha256() {
-    BCryptOpenAlgorithmProvider(&algorithm_, BCRYPT_SHA256_ALGORITHM, nullptr, 0);
-    BCryptCreateHash(algorithm_, &hash_, nullptr, 0, nullptr, 0, 0);
-  }
-  ~Sha256() {
-    BCryptDestroyHash(hash_);
-    BCryptCloseAlgorithmProvider(algorithm_, 0);
-  }
-  Sha256(const Sha256&) = delete;
-  Sha256& operator=(const Sha256&) = delete;
-  void add(const void* data, size_t size) { BCryptHashData(hash_, PUCHAR(data), ULONG(size), 0); }
-  std::vector<BYTE> digest() {
-    std::vector<BYTE> out(32);
-    BCryptFinishHash(hash_, out.data(), ULONG(out.size()), 0);
-    return out;
-  }
-  std::string hex() {
-    static constexpr char kDigits[] = "0123456789abcdef";
-    std::string out;
-    for (BYTE b : digest()) {
-      out += kDigits[b >> 4];
-      out += kDigits[b & 15];
-    }
-    return out;
-  }
-
-private:
-  BCRYPT_ALG_HANDLE algorithm_ = nullptr;
-  BCRYPT_HASH_HANDLE hash_ = nullptr;
-};
-
-std::optional<std::string> fileSha256(const std::wstring& path) {
-  HANDLE file = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
-  if (file == INVALID_HANDLE_VALUE) return std::nullopt;
-  Sha256 hash;
-  std::vector<char> buffer(kHashChunk);
-  DWORD read = 0;
-  bool ok = true;
-  while ((ok = ReadFile(file, buffer.data(), kHashChunk, &read, nullptr)) && read > 0) hash.add(buffer.data(), read);
-  CloseHandle(file);
-  if (!ok) return std::nullopt;
-  return hash.hex();
-}
 
 std::optional<std::string> readBytes(const std::wstring& path) {
   HANDLE file = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);

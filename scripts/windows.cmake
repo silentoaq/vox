@@ -16,6 +16,8 @@ add_executable(${APP_ID} WIN32
   src/nowPlaying.cpp
   src/install.cpp
   src/updater.cpp
+  src/sha256.cpp
+  src/vbcable.cpp
   src/text.cpp
   src/vox.rc
 )

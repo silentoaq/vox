@@ -13,6 +13,7 @@
 #include "fonts.h"
 #include "link.h"
 #include "lockdown.h"
+#include "vbcable.h"
 
 using Microsoft::WRL::Callback;
 using Microsoft::WRL::ComPtr;
@@ -309,6 +310,20 @@ void MainWindow::registerMethods() {
     if (params.HasKey(L"visible")) lyrics_->setVisible(params.GetNamedBoolean(L"visible"));
     if (params.HasKey(L"locked")) lyrics_->setLocked(params.GetNamedBoolean(L"locked"));
     return desktopLyricsState();
+  });
+  bridge_->onAsync(L"vbcable.install", [this](const JsonObject&, Bridge::Respond respond, Bridge::Fail fail) {
+    std::thread([this, respond, fail] {
+      VbCableResult result = installVbCable(hwnd_);
+      runOnUi([result, respond, fail] {
+        if (!result.error.empty()) {
+          fail(result.error);
+          return;
+        }
+        JsonObject reply;
+        reply.SetNamedValue(L"cancelled", JsonValue::CreateBooleanValue(result.cancelled));
+        respond(reply);
+      });
+    }).detach();
   });
 }
 

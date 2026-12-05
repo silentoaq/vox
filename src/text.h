@@ -25,7 +25,10 @@
   X(StepInjectScript, L"嵌入播放器的腳本注入失敗", L"嵌入播放器的脚本注入失败", L"the embedded player script couldn't be injected") \
   X(StepListOutputDevices, L"無法取得輸出裝置清單", L"无法获取输出设备列表", L"the list of output devices isn't available") \
   X(UnzipStart, L"無法啟動解壓縮，錯誤碼 {0}", L"无法启动解压，错误码 {0}", L"Couldn't start extraction (error {0})") \
-  X(UnzipFailed, L"解壓縮失敗，結束碼 {0}", L"解压失败，退出码 {0}", L"Extraction failed (exit code {0})")
+  X(UnzipFailed, L"解壓縮失敗，結束碼 {0}", L"解压失败，退出码 {0}", L"Extraction failed (exit code {0})") \
+  X(VbCableDownload, L"VB-Cable 下載失敗：{0}", L"VB-Cable 下载失败：{0}", L"Couldn't download VB-Cable: {0}") \
+  X(VbCableMismatch, L"下載到的 VB-Cable 安裝包跟官方版本不一樣，沒有執行", L"下载到的 VB-Cable 安装包跟官方版本不一样，没有运行", L"The downloaded VB-Cable package doesn't match the official one, so it wasn't run") \
+  X(VbCableStart, L"VB-Cable 安裝程式開不起來，錯誤碼 {0}", L"VB-Cable 安装程序无法启动，错误码 {0}", L"The VB-Cable installer couldn't start (error {0})")
 
 enum class Text {
 #define VOX_TEXT_ID(id, zhTw, zhCn, en) id,

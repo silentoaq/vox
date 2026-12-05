@@ -9,10 +9,12 @@ const SILENT_SINK = { type: 'none' };
 
 const segmentName = (stem, index) => `${stem}_${String(index).padStart(4, '0')}.opus`;
 const sinkKey = (output) => (output === null ? 'none' : `device:${output}`);
+const sameOutputs = (a, b) =>
+  TRACKS.every((track) => a[track].length === b[track].length && a[track].every((output, i) => output === b[track][i]));
 
 export function createKaraoke() {
   let stems = null;
-  let outputs = { acc: '', voc: '' };
+  let outputs = { acc: [''], voc: [''] };
   let lanes = [];
   let volume = 0.6;
   let vocal = 0;
@@ -46,11 +48,13 @@ export function createKaraoke() {
     if (lanes.length) return;
     const groups = new Map();
     for (const track of TRACKS) {
-      const key = sinkKey(outputs[track]);
-      if (!groups.has(key)) groups.set(key, []);
-      groups.get(key).push(track);
+      for (const output of outputs[track]) {
+        const key = sinkKey(output);
+        if (!groups.has(key)) groups.set(key, { output, tracks: [] });
+        groups.get(key).tracks.push(track);
+      }
     }
-    lanes = [...groups.values()].map((tracks) => createLane(outputs[tracks[0]], tracks));
+    lanes = [...groups.values()].map(({ output, tracks }) => createLane(output, tracks));
   }
 
   function closeLanes() {
@@ -127,8 +131,8 @@ export function createKaraoke() {
       stems = url;
     },
     setOutputs(next) {
-      if (TRACKS.every((track) => next[track] === outputs[track])) return;
-      outputs = { ...next };
+      if (sameOutputs(next, outputs)) return;
+      outputs = { acc: [...next.acc], voc: [...next.voc] };
       if (!lanes.length) return;
       const at = playing ? heard(playing.clocks[0]) : null;
       closeLanes();

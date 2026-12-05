@@ -285,8 +285,9 @@ img { display: block; }
 .output-menu { width: 320px; }
 .output-menu button { display: flex; align-items: center; gap: 8px; }
 .output-menu button.on { color: var(--accent); }
-.output-menu button.missing { color: var(--danger); cursor: default; }
-.output-menu button.missing:hover { background: none; }
+.output-menu button.missing { color: var(--danger); }
+.output-menu button:disabled { cursor: default; }
+.output-menu button:disabled:hover { background: none; }
 .option-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .style-panel { top: 56px; bottom: auto; right: calc(var(--queue-width) + 16px); width: 440px; padding: 14px 0 0; display: flex;
   flex-direction: column; max-height: calc(100vh - var(--bar-height) - 72px); }
