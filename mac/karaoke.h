@@ -26,6 +26,7 @@ public:
   ~Karaoke();
   static NSString* stemsDir();
   void prepare(NSString* id, double fromSeconds, bool urgent, NSString* cookies);
+  void drop(NSString* id);
 
 private:
   struct Job {
@@ -39,10 +40,11 @@ private:
     pid_t process = 0;
     pid_t download = 0;
     bool cancelled = false;
+    NSString* reason = @"";
   };
 
   void startNext();
-  void cancel();
+  void cancel(NSString* reason);
   void run(Job job);
   bool ensureYtDlp(NSString* path, NSString* id);
   void post(KaraokeStatus status);

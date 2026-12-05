@@ -280,6 +280,10 @@ void MainWindow::registerMethods() {
       });
     });
   });
+  bridge_->on(@"karaoke.drop", [this](NSDictionary* params) -> id {
+    karaoke_->drop(field<NSString>(params, @"id"));
+    return @{};
+  });
   bridge_->onAsync(@"account.state", [this](NSDictionary* params, Bridge::Respond respond, Bridge::Fail) {
     accounts_->signedIn(field<NSString>(params, @"site"), [respond](bool signedIn) { respond(@{@"signedIn" : @(signedIn)}); });
   });

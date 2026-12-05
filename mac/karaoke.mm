@@ -107,11 +107,12 @@ Karaoke::Karaoke(Report report) : report_(std::move(report)) {
     if ([name hasPrefix:@"yt-cookies-"]) [NSFileManager.defaultManager removeItemAtPath:appDataPath(name) error:nil];
 }
 
-Karaoke::~Karaoke() { cancel(); }
+Karaoke::~Karaoke() { cancel(@"Vox 關閉"); }
 
-void Karaoke::cancel() {
+void Karaoke::cancel(NSString* reason) {
   std::lock_guard lock(state_->lock);
   state_->cancelled = true;
+  state_->reason = reason;
   if (state_->process) kill(state_->process, SIGTERM);
   if (state_->download) kill(state_->download, SIGTERM);
 }
@@ -129,10 +130,15 @@ void Karaoke::prepare(NSString* id, double fromSeconds, bool urgent, NSString* c
   else queue_.push_back({id, fromSeconds, cookies, false});
   if (urgent && running_) {
     queue_.push_back({running_->id, 0, running_->cookies, false});
-    cancel();
+    cancel(@"讓給優先的歌");
     return;
   }
   if (!running_) startNext();
+}
+
+void Karaoke::drop(NSString* id) {
+  std::erase_if(queue_, [&](const Job& job) { return [job.id isEqualToString:id]; });
+  if (running_ && [running_->id isEqualToString:id]) cancel(@"取消分離");
 }
 
 void Karaoke::startNext() {
@@ -284,14 +290,16 @@ void Karaoke::run(Job job) {
   }
   if (downloadDrain.joinable()) downloadDrain.join();
   bool cancelled = false;
+  NSString* reason = @"";
   {
     std::lock_guard lock(state->lock);
     state->process = 0;
     state->download = 0;
     cancelled = state->cancelled;
+    reason = state->reason;
   }
   if (done && code == 0) post({job.id, @"complete"});
-  else if (cancelled) post({job.id, @"stopped", -1, 0, 0, 0, @"讓給優先的歌"});
+  else if (cancelled) post({job.id, @"stopped", -1, 0, 0, 0, reason});
   else if (!child.pid) post({job.id, @"error", -1, 0, 0, 0, @"無法啟動分離程式"});
   else if (download.pid && downloadCode != 0) post({job.id, @"error", -1, 0, 0, 0, [@"下載音訊失敗：" stringByAppendingString:ns(downloadTail)]});
   else post({job.id, @"stopped", -1, 0, 0, 0, ns(tail)});

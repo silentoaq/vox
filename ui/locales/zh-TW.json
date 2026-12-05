@@ -102,7 +102,7 @@
   "error.embedBlocked": "這首的上傳者不允許在其他程式播放",
   "error.playback": "暫時無法播放，請稍後再試",
 
-  "karaoke.skipWait": "不等了，直接播原唱",
+  "karaoke.skipWait": "取消分離",
   "karaoke.warning": "伴唱需要預先處理：每首歌首次播放時，會先下載音訊並分離人聲，完成後才開始播放。處理過的歌曲會儲存在這台電腦，之後可直接播放。處理期間系統負載較高，效能較低的電腦不建議開啟。",
   "karaoke.turnOn": "開啟伴唱",
   "karaoke.phase.installing": "下載工具",

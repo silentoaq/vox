@@ -94,11 +94,12 @@ Karaoke::Karaoke(HWND hwnd, Report report) : hwnd_(hwnd), report_(std::move(repo
     if (entry.path().filename().wstring().starts_with(L"yt-cookies-")) std::filesystem::remove(entry.path());
 }
 
-Karaoke::~Karaoke() { cancel(); }
+Karaoke::~Karaoke() { cancel(L"Vox 關閉"); }
 
-void Karaoke::cancel() {
+void Karaoke::cancel(const wchar_t* reason) {
   std::lock_guard lock(processLock);
   cancelled_ = true;
+  cancelReason_ = reason;
   if (process_) TerminateProcess(process_, 1);
   if (download_) TerminateProcess(download_, 1);
 }
@@ -116,10 +117,15 @@ void Karaoke::prepare(const std::wstring& id, double fromSeconds, bool urgent, s
   else queue_.push_back({id, fromSeconds, std::move(cookies), false});
   if (urgent && running_) {
     queue_.push_back({running_->id, 0, running_->cookies, false});
-    cancel();
+    cancel(L"讓給優先的歌");
     return;
   }
   if (!running_) startNext();
+}
+
+void Karaoke::drop(const std::wstring& id) {
+  std::erase_if(queue_, [&](const Job& job) { return job.id == id; });
+  if (running_ && running_->id == id) cancel(L"取消分離");
 }
 
 void Karaoke::startNext() {
@@ -271,12 +277,14 @@ void Karaoke::run(Job job) {
   }
   if (download.process) CloseHandle(download.process);
   bool cancelled = false;
+  std::wstring reason;
   {
     std::lock_guard lock(processLock);
     cancelled = cancelled_;
+    reason = cancelReason_;
   }
   if (done && code == 0) post({job.id, L"complete"});
-  else if (cancelled) post({job.id, L"stopped", -1, 0, 0, 0, L"讓給優先的歌"});
+  else if (cancelled) post({job.id, L"stopped", -1, 0, 0, 0, reason});
   else if (!child.process) post({job.id, L"error", -1, 0, 0, 0, L"無法啟動分離程式"});
   else if (download.process && downloadCode != 0) post({job.id, L"error", -1, 0, 0, 0, L"下載音訊失敗：" + wide(downloadTail)});
   else post({job.id, L"stopped", -1, 0, 0, 0, wide(tail)});

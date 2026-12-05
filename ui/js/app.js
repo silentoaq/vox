@@ -111,6 +111,7 @@ const accountLoads = new Map();
 let karaokeOn = savedFlag(KARAOKE_KEY, false);
 let embedMuted = false;
 let holding = false;
+let karaokeDropped = null;
 const karaokeStatus = new Map();
 const karaoke = createKaraoke();
 const outputs = createOutputs(applyOutputs);
@@ -569,7 +570,8 @@ function renderLanguage() {
 }
 
 function prepareKaraoke(track, from, urgent) {
-  if (karaokeOn && track?.source === 'ytm') call('karaoke.prepare', { id: track.id, from, urgent });
+  if (karaokeOn && track?.source === 'ytm' && trackKey(track) !== karaokeDropped)
+    call('karaoke.prepare', { id: track.id, from, urgent });
 }
 
 function setEmbedMuted(muted) {
@@ -878,6 +880,7 @@ function sendClock(ms, playing) {
 async function playSong(track, auto = false) {
   if (!current) view = 'stage';
   current = track;
+  karaokeDropped = null;
   currentAuto = auto;
   if (!auto && !cycle.some((item) => sameTrack(item, track))) cycle.push(track);
   playError = null;
@@ -1174,7 +1177,7 @@ function frame() {
   sendClock(lyricMs, playing);
   publishPlayback();
   if (Math.round(lyricOffsetMs()) !== publishedOffset) publishLyrics();
-  setEmbedMuted(karaokeOn && Boolean(current) && karaoke.sync(now, playing));
+  setEmbedMuted(karaokeOn && Boolean(current) && trackKey(current) !== karaokeDropped && karaoke.sync(now, playing));
   prepareNextWhenClose(now, duration);
   if (!playing) return;
   const delay = wiping
@@ -1468,7 +1471,11 @@ $('toggle').addEventListener('click', () => {
   if (holding) skipHold();
   else playback.toggle();
 });
-$('kMaskSkip').addEventListener('click', skipHold);
+$('kMaskSkip').addEventListener('click', () => {
+  karaokeDropped = trackKey(current);
+  call('karaoke.drop', { id: current.id });
+  skipHold();
+});
 $('restart').addEventListener('click', restart);
 function requireCurrent() {
   if (!current) throw new RequestError(409, '現在沒有在播的歌');
@@ -1730,6 +1737,7 @@ $('kToggle').addEventListener('click', () => {
 
 function setKaraoke(on) {
   karaokeOn = on;
+  karaokeDropped = null;
   saveFlag(KARAOKE_KEY, karaokeOn);
   warnMissingOutputs(null);
   karaoke.setSong(current?.source === 'ytm' ? current.id : null);
