@@ -16,7 +16,7 @@
   X(UnzipStart, L"無法啟動解壓縮，錯誤碼 {0}", L"无法启动解压，错误码 {0}", L"Couldn't start extraction (error {0})") \
   X(UnzipFailed, L"解壓縮失敗，結束碼 {0}", L"解压失败，退出码 {0}", L"Extraction failed (exit code {0})") \
   X(VbCableDownload, L"VB-Cable 下載失敗：{0}", L"VB-Cable 下载失败：{0}", L"Couldn't download VB-Cable: {0}") \
-  X(VbCableMismatch, L"下載到的 VB-Cable 安裝包跟官方版本不一樣，沒有執行", L"下载到的 VB-Cable 安装包跟官方版本不一样，没有运行", L"The downloaded VB-Cable package doesn't match the official one, so it wasn't run") \
+  X(VbCableMismatch, L"VB-Cable 安裝包跟官方版本不符", L"VB-Cable 安装包跟官方版本不符", L"The VB-Cable package doesn't match the official one") \
   X(LyricsUnlock, L"解鎖", L"解锁", L"Unlock") \
   X(LyricsRestart, L"重唱", L"重唱", L"Restart") \
   X(LyricsPause, L"暫停", L"暂停", L"Pause") \
@@ -31,9 +31,9 @@
   X(DesktopLyricsFailed, L"桌面歌詞開不起來：{0} 失敗，錯誤碼 {1}", L"桌面歌词无法打开：{0} 失败，错误码 {1}", L"The desktop lyrics couldn't open: {0} failed (error {1})") \
   X(LyricsOutputFailed, L"直播歌詞視窗開不起來：{0} 失敗，錯誤碼 {1}", L"直播歌词窗口无法打开：{0} 失败，错误码 {1}", L"The stream lyrics window couldn't open: {0} failed (error {1})") \
   X(VbCableStart, L"VB-Cable 安裝程式開不起來，錯誤碼 {0}", L"VB-Cable 安装程序无法启动，错误码 {0}", L"The VB-Cable installer couldn't start (error {0})") \
-  X(VbCableFailed, L"VB-Cable 沒有裝好，安裝程式回報錯誤碼 {0}", L"VB-Cable 没有装好，安装程序返回错误码 {0}", L"VB-Cable wasn't installed: the installer returned error {0}") \
-  X(VbCableDefaultsRead, L"讀不到目前的預設音訊裝置，沒有安裝 VB-Cable，錯誤碼 {0}", L"读不到当前的默认音频设备，没有安装 VB-Cable，错误码 {0}", L"Couldn't read the current default audio devices, so VB-Cable wasn't installed (error {0})") \
-  X(VbCableDefaultsRestore, L"VB-Cable 裝好了，但原本的預設音訊裝置沒能設回去，請到 Windows 音效設定改回來，錯誤碼 {0}", L"VB-Cable 装好了，但原来的默认音频设备没能设回去，请到 Windows 声音设置改回来，错误码 {0}", L"VB-Cable is installed, but your default audio devices couldn't be switched back. Change them back in the Windows sound settings (error {0})")
+  X(VbCableFailed, L"VB-Cable 安裝失敗，錯誤碼 {0}", L"VB-Cable 安装失败，错误码 {0}", L"VB-Cable install failed (error {0})") \
+  X(VbCableDefaultsRead, L"讀不到預設音訊裝置，錯誤碼 {0}", L"读不到默认音频设备，错误码 {0}", L"Couldn't read the default audio devices (error {0})") \
+  X(VbCableDefaultsRestore, L"預設音訊裝置沒能改回來，錯誤碼 {0}", L"默认音频设备没能改回来，错误码 {0}", L"Couldn't switch the default audio devices back (error {0})")
 
 enum class Text {
 #define VOX_TEXT_ID(id, zhTw, zhCn, en) id,
