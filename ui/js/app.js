@@ -529,7 +529,6 @@ function warnMissingOutputs(before) {
   for (const track of OUTPUT_TRACKS)
     if (outputState[track] === null && before?.[track] !== null)
       toast(t(`output.missing.${track}`, { name: outputs.chosen(track).name }));
-  if (outputState.cableMissing && !before?.cableMissing) toast(t('output.missing.cable'));
 }
 
 function applyOutputs() {
@@ -548,10 +547,7 @@ async function installCable() {
   renderOutputs();
   try {
     const result = await call('vbcable.install');
-    if (!result.cancelled) {
-      outputs.setStreamCopy('acc', true);
-      toast(t('output.stream.installed'));
-    }
+    if (!result.cancelled) outputs.setStreamCopy('acc', true);
   } catch (e) {
     console.error('VB-Cable 安裝失敗', e);
     toast(e.message);
