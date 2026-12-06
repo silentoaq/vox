@@ -1,7 +1,16 @@
-const isEmbed = (origin) => location.origin === origin && location.pathname.startsWith('/embed/');
-if (window.top === window || !(isEmbed('https://www.youtube.com') || isEmbed('https://open.spotify.com'))) return;
+if (window.top === window) return;
+const microphoneRefusal = () => new DOMException('Vox 不讓內嵌頁用麥克風', 'NotAllowedError');
+if (window.MediaDevices) MediaDevices.prototype.getUserMedia = () => Promise.reject(microphoneRefusal());
+for (const name of ['getUserMedia', 'webkitGetUserMedia'])
+  if (name in Navigator.prototype) Navigator.prototype[name] = (_constraints, _granted, refused) => refused(microphoneRefusal());
 
+const isEmbed = (origin) => location.origin === origin && location.pathname.startsWith('/embed/');
+if (!(isEmbed('https://www.youtube.com') || isEmbed('https://open.spotify.com'))) return;
+
+const SILENT_SINK = { type: 'none' };
+const SYSTEM_SINKS = [''];
 const graphs = new WeakMap();
+const plainRoutes = new WeakMap();
 let graph = null;
 let media = null;
 let effects = null;
@@ -9,6 +18,7 @@ let level = 1;
 let muted = false;
 let ownsVolume = false;
 let semitones = 0;
+let sinks = SYSTEM_SINKS;
 
 function apply() {
   const volume = muted ? 0 : level;
@@ -16,9 +26,56 @@ function apply() {
     if (effects) graph.chain.apply(effects);
     graph.chain.setPitch(semitones);
     graph.gain.gain.value = volume;
-  } else if (media && ownsVolume) {
-    media.volume = volume;
+    if (graph.sinks !== sinks) route(graph, sinks, (wanted) => rerouteGraph(graph, wanted));
+  } else if (media) {
+    if (ownsVolume) media.volume = volume;
+    const element = media;
+    if (!plainRoutes.has(element)) plainRoutes.set(element, { sinks: SYSTEM_SINKS, routing: Promise.resolve() });
+    const entry = plainRoutes.get(element);
+    if (entry.sinks !== sinks) route(entry, sinks, (wanted) => reroutePlain(element, wanted));
   }
+}
+
+async function sinkId(name) {
+  if (name === '') return '';
+  if (name === null) return SILENT_SINK;
+  const devices = await navigator.mediaDevices.enumerateDevices();
+  const device = devices.find((candidate) => candidate.kind === 'audiooutput' && candidate.label === name);
+  if (!device) throw new Error(`內嵌頁找不到輸出裝置「${name}」`);
+  return device.deviceId;
+}
+
+function route(entry, wanted, reroute) {
+  entry.sinks = wanted;
+  entry.routing = entry.routing
+    .then(() => entry.sinks === wanted && reroute(wanted))
+    .catch((e) => window.parent.postMessage({ kind: 'app-outputs-failed', message: e.message }, location.ancestorOrigins[0]));
+}
+
+async function reroutePlain(element, wanted) {
+  const [main, ...copies] = await Promise.all(wanted.map(sinkId));
+  if (copies.length || typeof main !== 'string') throw new Error('沒經過 Web Audio 的播放只能送到一個輸出裝置');
+  await element.setSinkId(main);
+}
+
+async function rerouteGraph(entry, wanted) {
+  const [main, ...copies] = await Promise.all(wanted.map(sinkId));
+  for (const copy of entry.copies.splice(0)) copy.close();
+  await entry.ctx.setSinkId(main);
+  if (copies.length && !entry.tap) {
+    entry.tap = entry.ctx.createMediaStreamDestination();
+    entry.gain.connect(entry.tap);
+  }
+  for (const id of copies) {
+    const copy = new AudioContext({ latencyHint: 'playback', sinkId: SILENT_SINK });
+    entry.copies.push(copy);
+    await copy.setSinkId(id);
+    copy.createMediaStreamSource(entry.tap.stream).connect(copy.destination);
+  }
+}
+
+function keepGraph(element, ctx, chain, gain) {
+  graphs.set(element, { media: element, ctx, chain, gain, sinks: SYSTEM_SINKS, routing: Promise.resolve(), copies: [], tap: null });
 }
 
 const createSource = AudioContext.prototype.createMediaElementSource;
@@ -32,7 +89,7 @@ function adopt(ctx, element, node) {
     gain.connect(destination, ...rest);
     return destination;
   };
-  graphs.set(element, { media: element, ctx, chain, gain });
+  keepGraph(element, ctx, chain, gain);
 }
 
 AudioContext.prototype.createMediaElementSource = function (element) {
@@ -54,7 +111,7 @@ function connect(element) {
     } finally {
       ownSource = false;
     }
-    graphs.set(element, { media: element, ctx, chain, gain });
+    keepGraph(element, ctx, chain, gain);
   }
   graph = graphs.get(element) ?? graph;
   apply();
@@ -82,6 +139,9 @@ window.addEventListener('message', (e) => {
       break;
     case 'app-pitch':
       semitones = e.data.semitones;
+      break;
+    case 'app-outputs':
+      sinks = e.data.sinks;
       break;
     default:
       return;

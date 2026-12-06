@@ -95,7 +95,7 @@ let menu = null;
 let renameTimer = 0;
 let openAccount = null;
 let languageOpen = false;
-let outputState = { acc: '', voc: '', cableMissing: false };
+let outputState = { acc: '', voc: '' };
 let cableInstalling = false;
 let lyricsPages = false;
 let lyricsOutputMode = 'off';
@@ -145,6 +145,10 @@ const playback = createPlayback($('player'), {
     frame();
     const failed = current;
     if (nextTrack()) setTimeout(() => sameTrack(current, failed) && playNext(), SKIP_AFTER_ERROR_MS);
+  },
+  onOutputsFailed: (message) => {
+    console.error('原唱的輸出裝置切換失敗', message);
+    toast(t('output.failed'));
   }
 });
 const nowPlaying = createNowPlaying();
@@ -477,8 +481,14 @@ function renderLanguagePicker() {
     .join('');
 }
 
+const shownTracks = () => (karaokeOn ? OUTPUT_TRACKS : ['acc']);
+const trackName = (track) => t(karaokeOn ? `output.track.${track}` : 'output.track.orig');
+
 function renderOutputs() {
-  for (const track of OUTPUT_TRACKS) {
+  const tracks = shownTracks();
+  $('accTitle').textContent = trackName('acc');
+  $('vocSection').hidden = !karaokeOn;
+  for (const track of tracks) {
     const chosen = outputs.chosen(track);
     const options = [{ id: '', name: t('output.system') }, ...outputs.devices()].map(
       (option) =>
@@ -491,14 +501,14 @@ function renderOutputs() {
       );
     $(`${track}Outputs`).innerHTML = options.join('');
   }
-  $('streamOutputs').innerHTML = streamOutputsHtml();
+  $('streamOutputs').innerHTML = streamOutputsHtml(tracks);
   $('outputToggle').classList.toggle(
     'on',
-    OUTPUT_TRACKS.some((track) => outputs.chosen(track) || outputs.streamCopy(track))
+    tracks.some((track) => outputs.chosen(track) || outputs.streamCopy(track))
   );
   $('outputToggle').classList.toggle(
     'missing',
-    OUTPUT_TRACKS.some((track) => outputState[track] === null) || outputState.cableMissing
+    tracks.some((track) => outputState[track] === null || (outputs.streamCopy(track) && !outputs.cableFound()))
   );
   if ($('outputPanel').hidden) return;
   const anchor = $('outputToggle').getBoundingClientRect();
@@ -507,12 +517,12 @@ function renderOutputs() {
   $('outputPanel').style.top = `${anchor.top - box.height - 6}px`;
 }
 
-function streamOutputsHtml() {
+function streamOutputsHtml(tracks) {
   const found = outputs.cableFound();
-  const parts = OUTPUT_TRACKS.filter((track) => found || outputs.streamCopy(track)).map(
+  const parts = tracks.filter((track) => found || outputs.streamCopy(track)).map(
     (track) =>
-      `<button class="${outputs.streamCopy(track) ? 'on' : ''}${found ? '' : ' missing'}" data-stream-copy="${track}"><span class="option-name">${t(
-        `output.stream.copy.${track}`
+      `<button class="${outputs.streamCopy(track) ? 'on' : ''}${found ? '' : ' missing'}" data-stream-copy="${track}"><span class="option-name">${trackName(
+        track
       )}</span>${found ? '' : `<span>${t('output.notFound')}</span>`}</button>`
   );
   if (!found)
@@ -525,19 +535,16 @@ function streamOutputsHtml() {
 }
 
 function warnMissingOutputs(before) {
-  if (!karaokeOn) return;
-  for (const track of OUTPUT_TRACKS)
+  for (const track of shownTracks())
     if (outputState[track] === null && before?.[track] !== null)
-      toast(t(`output.missing.${track}`, { name: outputs.chosen(track).name }));
+      toast(t(`output.missing.${karaokeOn ? track : 'orig'}`, { name: outputs.chosen(track).name }));
 }
 
 function applyOutputs() {
   const before = outputState;
-  outputState = {
-    ...Object.fromEntries(OUTPUT_TRACKS.map((track) => [track, outputs.target(track)])),
-    cableMissing: OUTPUT_TRACKS.some((track) => outputs.streamCopy(track)) && !outputs.cableFound()
-  };
+  outputState = Object.fromEntries(OUTPUT_TRACKS.map((track) => [track, outputs.target(track)]));
   karaoke.setOutputs(outputs.targets());
+  playback.setOutputs(outputs.sinkNames('acc'));
   warnMissingOutputs(before);
   renderOutputs();
 }
@@ -649,8 +656,6 @@ function renderKaraoke() {
   $('kToggle').style.setProperty('--p', `${Math.round((loading?.progress ?? 0) * 100)}%`);
   $('vocal').disabled = !karaokeOn;
   $('vocalRow').classList.toggle('off', !karaokeOn);
-  $('outputToggle').disabled = !karaokeOn;
-  if (!karaokeOn) $('outputPanel').hidden = true;
   syncKaraokeTicker();
 }
 
@@ -1800,6 +1805,7 @@ function setKaraoke(on) {
   karaokeDropped = null;
   saveFlag(KARAOKE_KEY, karaokeOn);
   warnMissingOutputs(null);
+  renderOutputs();
   karaoke.setSong(current?.source === 'ytm' ? current.id : null);
   setEmbedMuted(false);
   if (karaokeOn && current?.source === 'ytm') {

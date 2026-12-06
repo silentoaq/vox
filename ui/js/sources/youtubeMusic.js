@@ -357,7 +357,8 @@ const player = {
   duration: () => yt.getDuration() ?? 0,
   isPlaying: () => yt.getPlayerState() === PLAYING,
   setEffects: (settings) => yt.getIframe().contentWindow.postMessage({ kind: 'app-effects', settings }, 'https://www.youtube.com'),
-  setPitch: (semitones) => yt.getIframe().contentWindow.postMessage({ kind: 'app-pitch', semitones }, 'https://www.youtube.com')
+  setPitch: (semitones) => yt.getIframe().contentWindow.postMessage({ kind: 'app-pitch', semitones }, 'https://www.youtube.com'),
+  setOutputs: (sinks) => yt.getIframe().contentWindow.postMessage({ kind: 'app-outputs', sinks }, 'https://www.youtube.com')
 };
 
 async function whoAmI() {

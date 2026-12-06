@@ -1,13 +1,30 @@
 import { sourceOf, sources } from './sources.js';
 
+const OUTPUT_FEATURES = '; microphone; speaker-selection';
+const EMBED_ORIGINS = ['https://www.youtube.com', 'https://open.spotify.com'];
+
+function delegateOutputSelection() {
+  const setAttribute = Element.prototype.setAttribute;
+  Element.prototype.setAttribute = function (name, value) {
+    const delegated = this instanceof HTMLIFrameElement && name.toLowerCase() === 'allow';
+    return setAttribute.call(this, name, delegated ? value + OUTPUT_FEATURES : value);
+  };
+}
+
 export function createPlayback(element, handlers) {
   let active = null;
   let wanted = false;
+  let sinks = null;
   const mounted = new Map();
   const mount = (source) => {
-    if (!mounted.has(source)) mounted.set(source, source.player.mount(element, handlers));
+    if (!mounted.has(source))
+      mounted.set(source, source.player.mount(element, handlers).then(() => sinks && source.player.setOutputs(sinks)));
     return mounted.get(source);
   };
+  delegateOutputSelection();
+  window.addEventListener('message', (e) => {
+    if (EMBED_ORIGINS.includes(e.origin) && e.data?.kind === 'app-outputs-failed') handlers.onOutputsFailed(e.data.message);
+  });
   const ready = mount(sources[0]);
 
   return {
@@ -51,6 +68,10 @@ export function createPlayback(element, handlers) {
     },
     setPitch(semitones) {
       for (const source of sources) source.player.setPitch(semitones);
+    },
+    setOutputs(next) {
+      sinks = next;
+      for (const [source, ready] of mounted) ready.then(() => source.player.setOutputs(sinks));
     },
     time: () => (active ? active.player.currentTime() : 0),
     duration: () => (active ? active.player.duration() : 0),

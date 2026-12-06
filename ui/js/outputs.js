@@ -29,6 +29,12 @@ export function createOutputs(onChange) {
     return find(choice[track].id) ? choice[track].id : null;
   }
 
+  function sinks(track) {
+    const ids = [target(track)];
+    if (streamCopy[track] && cable()) ids.push(cable().id);
+    return [...new Set(ids)];
+  }
+
   return {
     async start() {
       navigator.mediaDevices.addEventListener('devicechange', refresh);
@@ -39,15 +45,8 @@ export function createOutputs(onChange) {
     target,
     cableFound: () => Boolean(cable()),
     streamCopy: (track) => streamCopy[track],
-    targets() {
-      return Object.fromEntries(
-        OUTPUT_TRACKS.map((track) => {
-          const sinks = [target(track)];
-          if (streamCopy[track] && cable()) sinks.push(cable().id);
-          return [track, [...new Set(sinks)]];
-        })
-      );
-    },
+    targets: () => Object.fromEntries(OUTPUT_TRACKS.map((track) => [track, sinks(track)])),
+    sinkNames: (track) => sinks(track).map((id) => (id ? find(id).name : id)),
     choose(track, id) {
       choice = { ...choice, [track]: id ? { id, name: find(id).name } : null };
       saveText(CHOICE_KEY, JSON.stringify(choice));

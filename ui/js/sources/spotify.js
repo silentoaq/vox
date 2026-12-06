@@ -246,6 +246,7 @@ let level = 1;
 let muted = false;
 let effects = null;
 let semitones = 0;
+let sinks = null;
 
 function post(message) {
   frame?.contentWindow.postMessage(message, WEB);
@@ -256,6 +257,7 @@ function sendAudio() {
   post({ kind: 'app-mute', muted });
   post({ kind: 'app-pitch', semitones });
   if (effects) post({ kind: 'app-effects', settings: effects });
+  if (sinks) post({ kind: 'app-outputs', sinks });
 }
 
 function loadUri(id, autoplay, at) {
@@ -334,6 +336,10 @@ const player = {
   setPitch(value) {
     semitones = value;
     post({ kind: 'app-pitch', semitones });
+  },
+  setOutputs(value) {
+    sinks = value;
+    post({ kind: 'app-outputs', sinks });
   }
 };
 

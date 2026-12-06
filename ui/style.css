@@ -349,10 +349,9 @@ input.hue[type=range]::-webkit-slider-thumb { width: 8px; height: 20px; margin-t
 .extra-keys .text-key { height: 28px; padding: 0 10px; font-size: 13px; }
 .drop { height: 28px; margin-left: 6px; padding: 0 6px 0 10px; display: flex; align-items: center; gap: 4px; border: 1px solid var(--line);
   border-radius: 4px; background: var(--panel2); font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap; }
-.drop:hover:not(:disabled) { border-color: #4a4a54; }
-.drop:disabled { opacity: .45; cursor: default; }
-.drop.on, .drop.on:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
-.drop.missing, .drop.missing:hover:not(:disabled) { border-color: var(--danger); color: var(--danger); }
+.drop:hover { border-color: #4a4a54; }
+.drop.on, .drop.on:hover { border-color: var(--accent); color: var(--accent); }
+.drop.missing, .drop.missing:hover { border-color: var(--danger); color: var(--danger); }
 .drop[hidden] { display: none; }
 .drop svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .text-key.loading { background: linear-gradient(90deg, rgba(58, 211, 138, .28) var(--p, 0%), transparent var(--p, 0%)); }
