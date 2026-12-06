@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>Vox Lyrics</title>
+<link rel="stylesheet" href="band.css">
+<link rel="stylesheet" href="lyrics.css">
+<script type="module" src="js/lyrics.js"></script>
+</head>
+<body>
+<div class="toolbar" id="toolbar" hidden>
+  <div class="group">
+    <button data-action="restart"></button>
+    <button data-action="toggle"></button>
+    <button data-action="skip"></button>
+  </div>
+  <div class="group">
+    <button data-action="earlier"></button>
+    <button data-action="later"></button>
+  </div>
+  <div class="group">
+    <button data-action="smaller">A-</button>
+    <button data-action="bigger">A+</button>
+  </div>
+  <div class="group">
+    <button data-action="lock"></button>
+    <button data-action="close">✕</button>
+  </div>
+</div>
+<div class="band" id="band"></div>
+</body>
+</html>

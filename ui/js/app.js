@@ -50,6 +50,9 @@ const QUEUE_LABEL = { key: 'tab.queue' };
 const ASSUMED_DEVICE_RATE = 48000;
 const FRAME_PITCH_LATENCY_MS = (PITCH_LATENCY_FRAMES / ASSUMED_DEVICE_RATE) * 1000;
 const POPOVERS = ['fx', 'stylePanel', 'settings', 'outputPanel'];
+const LYRICS_OUTPUT_KEY = 'lyricsOutput';
+const LYRICS_OUTPUT_MODES = ['off', 'clear', 'green'];
+const LYRICS_OUTPUT_LENGTH = 1600;
 const PLAY_ICON = '<svg viewBox="0 0 24 24"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>';
 const PAUSE_ICON = '<svg viewBox="0 0 24 24"><rect x="6" y="5" width="4.5" height="14" rx="1"/><rect x="13.5" y="5" width="4.5" height="14" rx="1"/></svg>';
 const REPEAT_PATH = 'M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z';
@@ -95,6 +98,8 @@ let openAccount = null;
 let languageOpen = false;
 let outputState = { acc: '', voc: '', cableMissing: false };
 let cableInstalling = false;
+let lyricsPages = false;
+let lyricsOutputMode = 'off';
 let upNext = null;
 let currentAuto = false;
 let radioFor = null;
@@ -121,6 +126,8 @@ const lyricStyle = createLyricStyle({
   band,
   stage: document.querySelector('.stage'),
   toast,
+  publish: (style) => sendLyricsPages({ type: 'style', ...style, frame: lyricsOutputFrame(style.layout) }),
+  nativeDesktop: () => !lyricsPages,
   refresh: () => {
     band.measureAll();
     frame();
@@ -566,6 +573,7 @@ function renderLanguage() {
   renderDesktopKeys();
   renderEffects();
   lyricStyle.languageChanged();
+  sendLyricsLabels();
   frame();
 }
 
@@ -792,12 +800,60 @@ function utf16Chars(line) {
   return line.chars.map((c) => ({ t: c.t, e: c.e, pos: positions[c.i][0], len: positions[c.i][1] }));
 }
 
+function lyricsOutputFrame(layout) {
+  const slot = layout.size * (layout.zoom ? 2.1 : 1.6);
+  const extent = Math.ceil(slot * layout.lineCount + 6 * (layout.lineCount - 1) + 40 + layout.size);
+  return layout.direction === 'vertical'
+    ? { width: extent, height: LYRICS_OUTPUT_LENGTH }
+    : { width: LYRICS_OUTPUT_LENGTH, height: extent };
+}
+
+function sendLyricsPages(message) {
+  if (lyricsPages) call('lyricsPages.send', { message });
+}
+
+function sendLyricsLabels() {
+  sendLyricsPages({
+    type: 'labels',
+    restart: t('key.restart'),
+    play: t('key.play'),
+    pause: t('key.pause'),
+    skip: t('key.skip'),
+    earlier: t('desktop.earlier'),
+    later: t('desktop.later'),
+    lock: t('desktop.lock'),
+    unlock: t('desktop.unlock')
+  });
+}
+
+function renderLyricsOutput() {
+  $('lyricsOutputRow').innerHTML = LYRICS_OUTPUT_MODES.map(
+    (mode) =>
+      `<button class="seg${mode === lyricsOutputMode ? ' on' : ''}" data-lyrics-output="${mode}">${t(`lyricsOutput.${mode}`)}</button>`
+  ).join('');
+}
+
+async function setLyricsOutput(mode) {
+  lyricsOutputMode = mode;
+  saveText(LYRICS_OUTPUT_KEY, mode);
+  if (mode !== 'off') sendLyricsPages({ type: 'background', green: mode === 'green' });
+  renderLyricsOutput();
+  await call('lyricsOutput.set', { visible: mode !== 'off' });
+}
+
 function announceSong() {
-  call('desktopLyrics.song', {
+  sendLyricsPages({
+    type: 'song',
     title: current?.title ?? '',
     artist: current?.artist ?? '',
-    lines: lyricsState === 'ready' ? lyricLines.map((line) => ({ start: line.start, text: line.text, chars: utf16Chars(line) })) : []
+    lines: lyricsState === 'ready' ? lyricLines : []
   });
+  if (!lyricsPages)
+    call('desktopLyrics.song', {
+      title: current?.title ?? '',
+      artist: current?.artist ?? '',
+      lines: lyricsState === 'ready' ? lyricLines.map((line) => ({ start: line.start, text: line.text, chars: utf16Chars(line) })) : []
+    });
   sentClock = null;
   publishLyrics();
 }
@@ -874,7 +930,8 @@ function sendClock(ms, playing) {
     if (Math.abs(predicted - ms) < CLOCK_DRIFT_MS) return;
   }
   sentClock = { ms, at, playing };
-  call('desktopLyrics.clock', { ms, playing });
+  if (lyricsPages) sendLyricsPages({ type: 'clock', ms, playing, sentAt: Date.now() });
+  else call('desktopLyrics.clock', { ms, playing });
 }
 
 async function playSong(track, auto = false) {
@@ -1605,6 +1662,16 @@ $('fxToggle').addEventListener('click', () => {
 $('styleToggle').addEventListener('click', () => {
   if (togglePopover('stylePanel')) lyricStyle.opened();
 });
+$('lyricsOutputRow').addEventListener('click', (e) => {
+  const button = e.target.closest('[data-lyrics-output]');
+  if (button) setLyricsOutput(button.dataset.lyricsOutput);
+});
+on('lyricsOutputState', (state) => {
+  if (state.error) toast(state.error);
+  lyricsOutputMode = 'off';
+  saveText(LYRICS_OUTPUT_KEY, 'off');
+  renderLyricsOutput();
+});
 $('settingsToggle').addEventListener('click', () => {
   if (!togglePopover('settings')) return;
   languageOpen = false;
@@ -1821,6 +1888,7 @@ on('karaoke', async (status) => {
 karaoke.onLoaded(checkHold);
 
 on('desktopLyricsState', (state) => {
+  if (state.error) toast(state.error);
   desktop = state;
   renderDesktopKeys();
   lyricStyle.sync(state);
@@ -1881,6 +1949,10 @@ karaoke.setStems(started.stems);
 if (typeof started.outputDevices !== 'boolean') throw new Error('Vox 沒有回報能不能選輸出裝置');
 $('outputToggle').hidden = !started.outputDevices;
 if (started.outputDevices) await outputs.start();
+if (typeof started.lyricsPages !== 'boolean') throw new Error('Vox 沒有回報歌詞視窗用哪一套畫');
+lyricsPages = started.lyricsPages;
+$('lyricsOutputSection').hidden = !lyricsPages;
+sendLyricsLabels();
 desktop = started.desktopLyrics;
 applyWindow(started.window);
 await loadLibrary();
@@ -1899,6 +1971,11 @@ renderNowPlaying();
 renderPanel();
 announceSong();
 frame();
+if (lyricsPages) {
+  const savedMode = savedText(LYRICS_OUTPUT_KEY) ?? 'off';
+  if (!LYRICS_OUTPUT_MODES.includes(savedMode)) throw new Error(`看不懂的直播歌詞設定：${savedMode}`);
+  await setLyricsOutput(savedMode);
+}
 renderEffects();
 accounts.onChange((sourceId) => {
   if (openAccount?.source === sourceId && !accounts.signedIn(sourceId)) {

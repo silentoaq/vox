@@ -10,7 +10,6 @@
 #include "WebView2EnvironmentOptions.h"
 #include "appIcon.h"
 #include "files.h"
-#include "fonts.h"
 #include "link.h"
 #include "lockdown.h"
 #include "vbcable.h"
@@ -46,24 +45,6 @@ UINT32 colorOfHex(const std::wstring& hex) {
   if (hex.size() != 7 || hex[0] != L'#' || hex.find_first_not_of(L"0123456789abcdefABCDEF", 1) != std::wstring::npos)
     throw winrt::hresult_invalid_argument(L"顏色格式不對：" + hex);
   return UINT32(std::stoul(hex.substr(1), nullptr, 16));
-}
-
-std::vector<LyricLine> lyricLinesOf(const JsonArray& items) {
-  std::vector<LyricLine> lines;
-  for (const auto& item : items) {
-    auto json = item.GetObject();
-    LyricLine line{json.GetNamedNumber(L"start"), std::wstring(json.GetNamedString(L"text")), {}};
-    auto chars = json.GetNamedValue(L"chars");
-    if (chars.ValueType() == JsonValueType::Array) {
-      for (const auto& value : chars.GetArray()) {
-        auto c = value.GetObject();
-        line.chars.push_back({c.GetNamedNumber(L"t"), c.GetNamedNumber(L"e"), UINT32(c.GetNamedNumber(L"pos")),
-                              UINT32(c.GetNamedNumber(L"len"))});
-      }
-    }
-    lines.push_back(std::move(line));
-  }
-  return lines;
 }
 
 }
@@ -103,13 +84,28 @@ MainWindow::MainWindow(HINSTANCE instance) {
     [this](HttpRequest request, std::function<void(HttpRequest)> next) {
       accounts_->decorate(std::move(request), std::move(next));
     });
-  lyrics_ = std::make_unique<DesktopLyrics>(instance, [this](const std::wstring& action) {
-    if (action == L"state") {
-      bridge_->emit(L"desktopLyricsState", desktopLyricsState());
-      return;
-    }
-    control(action);
-  });
+  lyrics_ = std::make_unique<DesktopLyrics>(
+    instance,
+    [this](const std::wstring& action) {
+      if (action == L"state") {
+        bridge_->emit(L"desktopLyricsState", desktopLyricsState());
+        return;
+      }
+      control(action);
+    },
+    [this](const std::wstring& error) {
+      JsonObject state = desktopLyricsState();
+      state.SetNamedValue(L"error", JsonValue::CreateStringValue(error));
+      bridge_->emit(L"desktopLyricsState", state);
+    });
+  output_ = std::make_unique<LyricsOutput>(
+    instance, [this] { activate(); },
+    [this](const std::wstring& error) {
+      JsonObject state;
+      state.SetNamedValue(L"visible", JsonValue::CreateBooleanValue(false));
+      if (!error.empty()) state.SetNamedValue(L"error", JsonValue::CreateStringValue(error));
+      bridge_->emit(L"lyricsOutputState", state);
+    });
   karaoke_ = std::make_unique<Karaoke>(hwnd_, [this](const KaraokeStatus& status) {
     JsonObject params;
     params.SetNamedValue(L"id", JsonValue::CreateStringValue(status.id));
@@ -189,13 +185,13 @@ void MainWindow::registerMethods() {
     result.SetNamedValue(L"window", windowState());
     result.SetNamedValue(L"stems", JsonValue::CreateStringValue(std::wstring(L"https://") + kStemsHostName));
     result.SetNamedValue(L"outputDevices", JsonValue::CreateBooleanValue(true));
+    result.SetNamedValue(L"lyricsPages", JsonValue::CreateBooleanValue(true));
     return result;
   });
   bridge_->on(L"language.get", [this](const JsonObject&) { return languageState(); });
   bridge_->on(L"language.set", [this](const JsonObject& params) {
     const std::wstring setting(params.GetNamedString(L"setting"));
     if (!chooseLanguage(setting)) throw winrt::hresult_invalid_argument(L"沒有這個語言：" + setting);
-    lyrics_->languageChanged();
     return languageState();
   });
   bridge_->on(L"nowPlaying.track", [this](const JsonObject& params) {
@@ -259,45 +255,6 @@ void MainWindow::registerMethods() {
     writeUtf8File(appDataDir() + L"\\library.json", std::wstring(params.GetNamedString(L"text")));
     return JsonObject();
   });
-  bridge_->on(L"desktopLyrics.song", [this](const JsonObject& params) {
-    lyrics_->setSong(std::wstring(params.GetNamedString(L"title")), std::wstring(params.GetNamedString(L"artist")),
-                     lyricLinesOf(params.GetNamedArray(L"lines")));
-    return JsonObject();
-  });
-  bridge_->on(L"desktopLyrics.clock", [this](const JsonObject& params) {
-    lyrics_->setClock(params.GetNamedNumber(L"ms"), params.GetNamedBoolean(L"playing"));
-    return JsonObject();
-  });
-  bridge_->onAsync(L"desktopLyrics.font", [this](const JsonObject& params, Bridge::Respond respond, Bridge::Fail fail) {
-    unsigned serial = ++fontSerial_;
-    if (!params.HasKey(L"id")) {
-      lyrics_->setFont({});
-      respond(JsonObject());
-      return;
-    }
-    FontRequest request{std::wstring(params.GetNamedString(L"id")), std::wstring(params.GetNamedString(L"weight")),
-                        std::wstring(params.GetNamedString(L"url", L"")), std::wstring(params.GetNamedString(L"gfont", L"")),
-                        std::wstring(params.GetNamedString(L"zipPath", L""))};
-    std::thread([this, serial, request, respond, fail] {
-      FontFile file = fetchFontFile(request);
-      runOnUi([this, serial, file, respond, fail] {
-        if (!file.error.empty()) {
-          fail(file.error);
-          return;
-        }
-        if (serial == fontSerial_) {
-          try {
-            lyrics_->setFont(file.path);
-          } catch (const winrt::hresult_error& e) {
-            DeleteFileW(file.path.c_str());
-            fail(L"字檔讀不出來：" + std::wstring(e.message()));
-            return;
-          }
-        }
-        respond(JsonObject());
-      });
-    }).detach();
-  });
   bridge_->on(L"desktopLyrics.look", [this](const JsonObject& params) {
     LyricLook look;
     look.sung = colorOfHex(std::wstring(params.GetNamedString(L"sung")));
@@ -314,6 +271,24 @@ void MainWindow::registerMethods() {
     if (params.HasKey(L"visible")) lyrics_->setVisible(params.GetNamedBoolean(L"visible"));
     if (params.HasKey(L"locked")) lyrics_->setLocked(params.GetNamedBoolean(L"locked"));
     return desktopLyricsState();
+  });
+  bridge_->on(L"lyricsOutput.set", [this](const JsonObject& params) {
+    output_->setVisible(params.GetNamedBoolean(L"visible"));
+    JsonObject state;
+    state.SetNamedValue(L"visible", JsonValue::CreateBooleanValue(output_->visible()));
+    return state;
+  });
+  bridge_->on(L"lyricsPages.send", [this](const JsonObject& params) {
+    JsonObject message = params.GetNamedObject(L"message");
+    const std::wstring type(message.GetNamedString(L"type"));
+    if (type == L"style") {
+      JsonObject frame = message.GetNamedObject(L"frame");
+      output_->resize(int(frame.GetNamedNumber(L"width")), int(frame.GetNamedNumber(L"height")));
+    }
+    const std::wstring json(message.Stringify());
+    output_->send(type, json);
+    lyrics_->send(type, json);
+    return JsonObject();
   });
   bridge_->onAsync(L"vbcable.install", [this](const JsonObject&, Bridge::Respond respond, Bridge::Fail fail) {
     std::thread([this, respond, fail] {
@@ -392,13 +367,16 @@ void MainWindow::createWebView() {
   clearDebugArguments();
   auto options = Make<CoreWebView2EnvironmentOptions>();
   options->put_AdditionalBrowserArguments(
-    L"--autoplay-policy=no-user-gesture-required --disable-features=HardwareMediaKeyHandling");
+    L"--autoplay-policy=no-user-gesture-required --disable-renderer-backgrounding --disable-background-timer-throttling "
+    L"--disable-features=HardwareMediaKeyHandling,CalculateNativeWinOcclusion");
   HRESULT hr = CreateCoreWebView2EnvironmentWithOptions(
     nullptr, (appDataDir() + L"\\WebView2").c_str(), options.Get(),
     Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
       [this, script = frameScript, worklet](HRESULT result, ICoreWebView2Environment* env) -> HRESULT {
         if (FAILED(result)) return fatal(Text::StepStartWebView, result);
         ComPtr<ICoreWebView2Environment> environment(env);
+        output_->attach(env);
+        lyrics_->attach(env);
         return env->CreateCoreWebView2Controller(
           hwnd_, Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
                    [this, script, worklet, environment](HRESULT result, ICoreWebView2Controller* controller) -> HRESULT {

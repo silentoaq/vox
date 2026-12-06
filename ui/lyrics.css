@@ -1,0 +1,24 @@
+:root { --sub: #babac2; --danger: #ff8a80; --ui-font: "Microsoft JhengHei UI", "Microsoft JhengHei", sans-serif; }
+:root:lang(zh-Hans) { --ui-font: "Microsoft YaHei UI", "Microsoft YaHei", sans-serif; }
+:root:lang(en) { --ui-font: "Segoe UI", "Microsoft JhengHei UI", sans-serif; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; color: #fff; user-select: none;
+  font: 14px var(--ui-font); }
+body { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+body.green { background: #00b140; }
+.band { inline-size: 100%; }
+.toolbar[hidden] { display: none; }
+
+body.desktop { justify-content: flex-start; border-radius: 12px; transition: background-color .15s; }
+body.desktop.hovered { background: rgba(10, 10, 14, .42); }
+.toolbar { flex: none; height: 44px; display: flex; align-items: center; justify-content: center; visibility: hidden; }
+body.hovered .toolbar { visibility: visible; }
+body.locked .toolbar button:not([data-action=lock]) { visibility: hidden; }
+body.locked.lock-hover .toolbar { visibility: visible; }
+body.locked .toolbar .group { background: none; box-shadow: none; }
+.toolbar .group { display: flex; gap: 2px; padding: 3px; margin: 0 4px; border-radius: 18px; background: rgba(20, 20, 26, .88);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, .08); }
+.toolbar button { height: 30px; min-width: 30px; padding: 0 12px; border: 0; border-radius: 15px; background: none; color: #e9e9ee;
+  font: 700 13px var(--ui-font); white-space: nowrap; }
+.toolbar button.on { background: rgba(255, 255, 255, .16); color: #fff; }
+body.locked .toolbar button[data-action=lock] { background: rgba(20, 20, 26, .88); box-shadow: 0 0 0 1px rgba(255, 255, 255, .08); }
+body.locked .toolbar button[data-action=lock].on { background: rgba(58, 211, 138, .9); color: #04140c; }

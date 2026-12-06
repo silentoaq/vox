@@ -239,6 +239,7 @@ void MainWindow::registerMethods() {
       @"window" : windowState(),
       @"stems" : [pageOrigin() stringByAppendingString:@"/stems"],
       @"outputDevices" : @NO,
+      @"lyricsPages" : @NO,
     };
   });
   bridge_->on(@"language.get", [this](NSDictionary*) -> id { return languageState(); });

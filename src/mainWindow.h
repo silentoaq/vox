@@ -15,6 +15,7 @@
 #include "install.h"
 #include "karaoke.h"
 #include "link.h"
+#include "lyricsOutput.h"
 #include "nowPlaying.h"
 #include "text.h"
 #include "updater.h"
@@ -51,10 +52,10 @@ private:
   std::unique_ptr<Accounts> accounts_;
   std::unique_ptr<Bridge> bridge_;
   std::unique_ptr<DesktopLyrics> lyrics_;
+  std::unique_ptr<LyricsOutput> output_;
   std::unique_ptr<Karaoke> karaoke_;
   bool pageReady_ = false;
   bool windowShown_ = true;
-  unsigned fontSerial_ = 0;
   std::vector<LinkRequest> pendingLinks_;
   std::unique_ptr<NowPlaying> nowPlaying_;
   std::unique_ptr<Updater> updater_;

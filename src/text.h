@@ -3,17 +3,6 @@
 #include <string>
 
 #define VOX_TEXTS(X) \
-  X(LyricsUnlock, L"解鎖", L"解锁", L"Unlock") \
-  X(LyricsRestart, L"重唱", L"重唱", L"Restart") \
-  X(LyricsPause, L"暫停", L"暂停", L"Pause") \
-  X(LyricsPlay, L"播放", L"播放", L"Play") \
-  X(LyricsSkip, L"切歌", L"切歌", L"Skip") \
-  X(LyricsEarlier, L"提前", L"提前", L"Earlier") \
-  X(LyricsLater, L"延後", L"延后", L"Later") \
-  X(LyricsColor, L"顏色", L"颜色", L"Color") \
-  X(LyricsDynamic, L"動態", L"动态", L"Dynamic") \
-  X(LyricsWipe, L"刷色", L"刷色", L"Wipe") \
-  X(LyricsLock, L"鎖定", L"锁定", L"Lock") \
   X(LoginTitle, L"登入 {0}", L"登录 {0}", L"Sign in to {0}") \
   X(LoginWindowFailed, L"登入視窗開不起來（0x{0}）", L"登录窗口打不开（0x{0}）", L"The sign-in window couldn't open (0x{0})") \
   X(StartFailed, L"{0} 開不起來：{1}（0x{2}）", L"{0} 无法启动：{1}（0x{2}）", L"{0} couldn't start: {1} (0x{2})") \
@@ -28,6 +17,8 @@
   X(UnzipFailed, L"解壓縮失敗，結束碼 {0}", L"解压失败，退出码 {0}", L"Extraction failed (exit code {0})") \
   X(VbCableDownload, L"VB-Cable 下載失敗：{0}", L"VB-Cable 下载失败：{0}", L"Couldn't download VB-Cable: {0}") \
   X(VbCableMismatch, L"下載到的 VB-Cable 安裝包跟官方版本不一樣，沒有執行", L"下载到的 VB-Cable 安装包跟官方版本不一样，没有运行", L"The downloaded VB-Cable package doesn't match the official one, so it wasn't run") \
+  X(DesktopLyricsFailed, L"桌面歌詞開不起來：{0} 失敗，錯誤碼 {1}", L"桌面歌词无法打开：{0} 失败，错误码 {1}", L"The desktop lyrics couldn't open: {0} failed (error {1})") \
+  X(LyricsOutputFailed, L"直播歌詞視窗開不起來：{0} 失敗，錯誤碼 {1}", L"直播歌词窗口无法打开：{0} 失败，错误码 {1}", L"The stream lyrics window couldn't open: {0} failed (error {1})") \
   X(VbCableStart, L"VB-Cable 安裝程式開不起來，錯誤碼 {0}", L"VB-Cable 安装程序无法启动，错误码 {0}", L"The VB-Cable installer couldn't start (error {0})")
 
 enum class Text {

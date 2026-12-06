@@ -54,7 +54,7 @@ const switchSegs = (chosen, attr) =>
     attr
   );
 
-export function createLyricStyle({ band, stage, toast, refresh }) {
+export function createLyricStyle({ band, stage, toast, refresh, publish, nativeDesktop }) {
   let look = { ...DEFAULT_LOOK };
   let fontId = fontOf(savedText(FONT_KEY)).id;
   let layout = savedJson(STAGE_KEY, DEFAULT_STAGE);
@@ -79,6 +79,18 @@ export function createLyricStyle({ band, stage, toast, refresh }) {
     root.setProperty('--lyric-bg-color', look.background);
     root.setProperty('--lyric-bg', look.backgroundOn ? `color-mix(in srgb, ${look.background} 80%, transparent)` : 'transparent');
     markChanged();
+    publishStyle();
+  }
+
+  function publishStyle() {
+    const font = activeFont();
+    publish({
+      look: { ...look },
+      layout: { ...layout },
+      family: cssFamilyOf(font),
+      css: webCssOf(font, String(look.weight)) ?? '',
+      lang: document.documentElement.lang
+    });
   }
 
   function markChanged() {
@@ -103,9 +115,11 @@ export function createLyricStyle({ band, stage, toast, refresh }) {
       document.head.append(link);
     }
     document.documentElement.style.setProperty('--lyric-font', cssFamilyOf(font));
+    publishStyle();
   }
 
   async function applyDesktopFont() {
+    if (!nativeDesktop()) return;
     const font = activeFont();
     try {
       await call('desktopLyrics.font', nativeFontOf(font, String(look.weight)));
@@ -120,6 +134,7 @@ export function createLyricStyle({ band, stage, toast, refresh }) {
     document.documentElement.style.setProperty('--lyric-size', `${layout.size}px`);
     stage.classList.toggle('vertical', layout.direction === 'vertical');
     markChanged();
+    publishStyle();
     refresh();
   }
 

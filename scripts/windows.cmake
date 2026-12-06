@@ -11,13 +11,14 @@ add_executable(${APP_ID} WIN32
   src/karaoke.cpp
   src/accounts.cpp
   src/audioSessionLabel.cpp
-  src/fonts.cpp
   src/lockdown.cpp
   src/nowPlaying.cpp
   src/install.cpp
   src/updater.cpp
   src/sha256.cpp
   src/vbcable.cpp
+  src/lyricsView.cpp
+  src/lyricsOutput.cpp
   src/text.cpp
   src/vox.rc
 )
@@ -26,7 +27,7 @@ target_include_directories(${APP_ID} PRIVATE "${WEBVIEW2_DIR}/include" "${GENERA
 set_target_properties(${APP_ID} PROPERTIES OUTPUT_NAME "${APP_NAME}")
 target_link_libraries(${APP_ID} PRIVATE
   "${WEBVIEW2_DIR}/x64/WebView2LoaderStatic.lib"
-  winhttp windowsapp shell32 shlwapi advapi32 version dwmapi d2d1 dwrite bcrypt crypt32
+  winhttp windowsapp shell32 shlwapi advapi32 version dwmapi d2d1 dwrite bcrypt crypt32 dcomp
 )
 target_compile_definitions(${APP_ID} PRIVATE
   APP_NAME=L"${APP_NAME}"
