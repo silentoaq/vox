@@ -30,7 +30,10 @@
   X(LyricsLock, L"鎖定", L"锁定", L"Lock") \
   X(DesktopLyricsFailed, L"桌面歌詞開不起來：{0} 失敗，錯誤碼 {1}", L"桌面歌词无法打开：{0} 失败，错误码 {1}", L"The desktop lyrics couldn't open: {0} failed (error {1})") \
   X(LyricsOutputFailed, L"直播歌詞視窗開不起來：{0} 失敗，錯誤碼 {1}", L"直播歌词窗口无法打开：{0} 失败，错误码 {1}", L"The stream lyrics window couldn't open: {0} failed (error {1})") \
-  X(VbCableStart, L"VB-Cable 安裝程式開不起來，錯誤碼 {0}", L"VB-Cable 安装程序无法启动，错误码 {0}", L"The VB-Cable installer couldn't start (error {0})")
+  X(VbCableStart, L"VB-Cable 安裝程式開不起來，錯誤碼 {0}", L"VB-Cable 安装程序无法启动，错误码 {0}", L"The VB-Cable installer couldn't start (error {0})") \
+  X(VbCableFailed, L"VB-Cable 沒有裝好，安裝程式回報錯誤碼 {0}", L"VB-Cable 没有装好，安装程序返回错误码 {0}", L"VB-Cable wasn't installed: the installer returned error {0}") \
+  X(VbCableDefaultsRead, L"讀不到目前的預設音訊裝置，沒有安裝 VB-Cable，錯誤碼 {0}", L"读不到当前的默认音频设备，没有安装 VB-Cable，错误码 {0}", L"Couldn't read the current default audio devices, so VB-Cable wasn't installed (error {0})") \
+  X(VbCableDefaultsRestore, L"VB-Cable 裝好了，但原本的預設音訊裝置沒能設回去，請到 Windows 音效設定改回來，錯誤碼 {0}", L"VB-Cable 装好了，但原来的默认音频设备没能设回去，请到 Windows 声音设置改回来，错误码 {0}", L"VB-Cable is installed, but your default audio devices couldn't be switched back. Change them back in the Windows sound settings (error {0})")
 
 enum class Text {
 #define VOX_TEXT_ID(id, zhTw, zhCn, en) id,

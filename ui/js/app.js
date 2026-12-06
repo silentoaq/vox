@@ -492,7 +492,10 @@ function renderOutputs() {
     $(`${track}Outputs`).innerHTML = options.join('');
   }
   $('streamOutputs').innerHTML = streamOutputsHtml();
-  $('outputToggle').classList.toggle('on', OUTPUT_TRACKS.some((track) => outputs.chosen(track)) || outputs.streamCopy());
+  $('outputToggle').classList.toggle(
+    'on',
+    OUTPUT_TRACKS.some((track) => outputs.chosen(track) || outputs.streamCopy(track))
+  );
   $('outputToggle').classList.toggle(
     'missing',
     OUTPUT_TRACKS.some((track) => outputState[track] === null) || outputState.cableMissing
@@ -505,15 +508,13 @@ function renderOutputs() {
 }
 
 function streamOutputsHtml() {
-  const copy = outputs.streamCopy();
   const found = outputs.cableFound();
-  const parts = [];
-  if (found || copy)
-    parts.push(
-      `<button class="${copy ? 'on' : ''}${found ? '' : ' missing'}" data-stream-copy><span class="option-name">${t('output.stream.copy')}</span>${
-        found ? '' : `<span>${t('output.notFound')}</span>`
-      }</button>`
-    );
+  const parts = OUTPUT_TRACKS.filter((track) => found || outputs.streamCopy(track)).map(
+    (track) =>
+      `<button class="${outputs.streamCopy(track) ? 'on' : ''}${found ? '' : ' missing'}" data-stream-copy="${track}"><span class="option-name">${t(
+        `output.stream.copy.${track}`
+      )}</span>${found ? '' : `<span>${t('output.notFound')}</span>`}</button>`
+  );
   if (!found)
     parts.push(
       `<button data-cable-install${cableInstalling ? ' disabled' : ''}><span class="option-name">${t(
@@ -535,7 +536,7 @@ function applyOutputs() {
   const before = outputState;
   outputState = {
     ...Object.fromEntries(OUTPUT_TRACKS.map((track) => [track, outputs.target(track)])),
-    cableMissing: outputs.streamCopy() && !outputs.cableFound()
+    cableMissing: OUTPUT_TRACKS.some((track) => outputs.streamCopy(track)) && !outputs.cableFound()
   };
   karaoke.setOutputs(outputs.targets());
   warnMissingOutputs(before);
@@ -548,7 +549,7 @@ async function installCable() {
   try {
     const result = await call('vbcable.install');
     if (!result.cancelled) {
-      outputs.setStreamCopy(true);
+      outputs.setStreamCopy('acc', true);
       toast(t('output.stream.installed'));
     }
   } catch (e) {
@@ -1676,9 +1677,11 @@ $('outputToggle').addEventListener('click', () => {
   renderOutputs();
 });
 $('outputPanel').addEventListener('click', (e) => {
-  if (e.target.closest('[data-stream-copy]')) {
+  const copy = e.target.closest('[data-stream-copy]');
+  if (copy) {
     $('outputPanel').hidden = true;
-    outputs.setStreamCopy(!outputs.streamCopy());
+    const track = copy.dataset.streamCopy;
+    outputs.setStreamCopy(track, !outputs.streamCopy(track));
     return;
   }
   if (e.target.closest('[data-cable-install]')) {

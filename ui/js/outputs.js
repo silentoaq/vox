@@ -1,14 +1,15 @@
-import { saveFlag, savedFlag, savedJson, saveText } from './storage.js';
+import { savedJson, saveText } from './storage.js';
 
 const CHOICE_KEY = 'karaokeOutput';
-const STREAM_KEY = 'streamCopy';
+const STREAM_KEY = 'cableCopy';
 const SHARED_IDS = ['default', 'communications'];
-const CABLE_NAME = 'CABLE Input (VB-Audio Virtual Cable)';
+const CABLE_DEVICE = '(VB-Audio Virtual Cable)';
+const CABLE_16CH = /^CABLE In 16/i;
 export const OUTPUT_TRACKS = ['acc', 'voc'];
 
 export function createOutputs(onChange) {
   let choice = savedJson(CHOICE_KEY, { acc: null, voc: null });
-  let streamCopy = savedFlag(STREAM_KEY, false);
+  let streamCopy = savedJson(STREAM_KEY, { acc: false, voc: false });
   let devices = [];
 
   async function refresh() {
@@ -21,7 +22,7 @@ export function createOutputs(onChange) {
   }
 
   const find = (id) => devices.find((device) => device.id === id);
-  const cable = () => devices.find((device) => device.name === CABLE_NAME);
+  const cable = () => devices.find((device) => device.name.endsWith(CABLE_DEVICE) && !CABLE_16CH.test(device.name));
 
   function target(track) {
     if (!choice[track]) return '';
@@ -37,20 +38,24 @@ export function createOutputs(onChange) {
     chosen: (track) => choice[track],
     target,
     cableFound: () => Boolean(cable()),
-    streamCopy: () => streamCopy,
+    streamCopy: (track) => streamCopy[track],
     targets() {
-      const acc = [target('acc')];
-      if (streamCopy && cable()) acc.push(cable().id);
-      return { acc: [...new Set(acc)], voc: [target('voc')] };
+      return Object.fromEntries(
+        OUTPUT_TRACKS.map((track) => {
+          const sinks = [target(track)];
+          if (streamCopy[track] && cable()) sinks.push(cable().id);
+          return [track, [...new Set(sinks)]];
+        })
+      );
     },
     choose(track, id) {
       choice = { ...choice, [track]: id ? { id, name: find(id).name } : null };
       saveText(CHOICE_KEY, JSON.stringify(choice));
       onChange();
     },
-    setStreamCopy(on) {
-      streamCopy = on;
-      saveFlag(STREAM_KEY, on);
+    setStreamCopy(track, on) {
+      streamCopy = { ...streamCopy, [track]: on };
+      saveText(STREAM_KEY, JSON.stringify(streamCopy));
       onChange();
     }
   };
