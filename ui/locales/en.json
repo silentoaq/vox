@@ -14,7 +14,7 @@
 
   "search.placeholder": "Song/Artist",
   "search.submit": "Search",
-  "search.hint": "Type \"song/artist\" to pick the artist or uploader",
+  "search.hint": "Type \"song/artist\" for a closer match",
   "discover.charts": "Charts",
   "discover.recommended": "Recommended for you",
   "discover.failed": "Charts aren't available right now. Try again later.",

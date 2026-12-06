@@ -21,6 +21,8 @@ const HOME = 'FEmusic_home';
 const PLAYLIST_BROWSE_PREFIX = 'VL';
 const SONG_VIDEO_TYPE = 'MUSIC_VIDEO_TYPE_ATV';
 const UPLOAD_VIDEO_TYPE = 'MUSIC_VIDEO_TYPE_UGC';
+const EPISODE_VIDEO_TYPE = 'MUSIC_VIDEO_TYPE_PODCAST_EPISODE';
+const CLOCK = /^\d+:\d{2}(:\d{2})?$/;
 const NOT_ORIGINAL = /伴奏|翻唱|instrumental|karaoke|\bcover\b/i;
 const LYRICS_PAGE = 'MUSIC_PAGE_TYPE_TRACK_LYRICS';
 const ALBUM_PAGE = 'MUSIC_PAGE_TYPE_ALBUM';
@@ -66,9 +68,48 @@ function idOfLink(text) {
 }
 
 async function search(query) {
-  const lists = await Promise.all([searchKind(query, 'song'), searchKind(query, 'video'), searchVideos(query)]);
-  const seen = new Set();
-  return lists.flat().filter((track) => !seen.has(track.id) && seen.add(track.id));
+  const lists = await Promise.all([searchTop(query), searchKind(query, 'song'), searchKind(query, 'video'), searchVideos(query)]);
+  const found = new Map();
+  for (const track of lists.flat()) {
+    const known = found.get(track.id);
+    if (!known || (!known.duration && track.duration)) found.set(track.id, track);
+  }
+  return Promise.all(
+    [...found.values()].map(async (result) => (result.duration ? result : { ...result, duration: (await track(result.id)).duration }))
+  );
+}
+
+function resultTrack(id, videoType, title, detail, thumbnail) {
+  const parts = runsText(detail).split(' • ');
+  return {
+    source: 'ytm',
+    kind: videoType === SONG_VIDEO_TYPE ? 'song' : 'video',
+    id,
+    title,
+    artist: parts[1] ?? '',
+    album: (detail?.runs ?? []).find((run) => pageTypeOf(run) === ALBUM_PAGE)?.text ?? '',
+    duration: seconds(parts.find((part) => CLOCK.test(part))),
+    thumb: first(thumbnail ?? {}, 'thumbnails')?.at(-1)?.url ?? ''
+  };
+}
+
+async function searchTop(query) {
+  const res = await innertube('search', { query }, WEB_CLIENT);
+  const tracks = [];
+  for (const card of walk(res, 'musicCardShelfRenderer')) {
+    const endpoint = card.title?.runs?.[0]?.navigationEndpoint;
+    const id = endpoint?.watchEndpoint?.videoId;
+    if (id) tracks.push(resultTrack(id, first(endpoint, 'musicVideoType'), runsText(card.title), card.subtitle, card.thumbnail));
+  }
+  for (const item of walk(res, 'musicResponsiveListItemRenderer')) {
+    const id = item.playlistItemData?.videoId;
+    const videoType = first(item.overlay ?? {}, 'musicVideoType');
+    const columns = item.flexColumns ?? [];
+    if (!id || videoType === EPISODE_VIDEO_TYPE || columns.length < 2) continue;
+    const detail = columns[1].musicResponsiveListItemFlexColumnRenderer?.text;
+    tracks.push(resultTrack(id, videoType, columnText(columns[0]), detail, item.thumbnail));
+  }
+  return tracks;
 }
 
 async function searchVideos(query) {
@@ -99,7 +140,7 @@ async function searchKind(query, kind) {
     const columns = item.flexColumns ?? [];
     if (!id || columns.length < 2) continue;
     const parts = columnText(columns[1]).split(' • ');
-    const clock = [...parts].reverse().find((part) => /^\d+:\d{2}(:\d{2})?$/.test(part.trim()));
+    const clock = [...parts].reverse().find((part) => CLOCK.test(part.trim()));
     const thumbs = first(item.thumbnail ?? {}, 'thumbnails') ?? [];
     tracks.push({
       source: 'ytm',

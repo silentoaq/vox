@@ -12,7 +12,6 @@ import { RequestError } from './requestError.js';
 import { createLyricStyle } from './lyricStyle.js';
 import { inScript, lyricsFor } from './lyrics/lyrics.js';
 import { createPlayback } from './playback.js';
-import { parseSongQuery, rankForQuery, songSearchText } from './songQuery.js';
 import { sourceOf, sources } from './sources.js';
 import { createStageBand } from './stageBand.js';
 import { saveFlag, savedFlag, savedText, saveText } from './storage.js';
@@ -770,17 +769,12 @@ function linkedTrack(text) {
   return null;
 }
 
-async function searchSongs(source, text) {
-  const query = parseSongQuery(text);
-  return rankForQuery(query, await source.search(songSearchText(query)));
-}
-
 async function doSearch(text) {
   setView('pick');
   $('results').innerHTML = emptyHtml(t('search.searching'));
   const link = linkedTrack(text);
   try {
-    results = link ? [await link.source.track(link.id)] : await searchSongs(searchSource, text);
+    results = link ? [await link.source.track(link.id)] : await searchSource.search(text.trim());
   } catch (e) {
     console.error('搜尋失敗', e);
     $('results').innerHTML = emptyHtml(t(link ? 'search.linkFailed' : 'search.failed'));
@@ -1621,7 +1615,7 @@ async function findTracks(request) {
   if (typeof request.query !== 'string' || !request.query.trim()) throw new RequestError(400, '要給 query');
   let found;
   try {
-    found = await searchSongs(source, request.query);
+    found = await source.search(request.query.trim());
   } catch (e) {
     throw new RequestError(502, `${source.name} 搜尋失敗：${e.message}`);
   }
