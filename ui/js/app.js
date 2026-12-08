@@ -1,4 +1,5 @@
 import { accounts } from './accounts.js';
+import { artistFirst } from './artistFirst.js';
 import { EQ_PRESETS, REVERB_PRESETS, effectSettings } from './effects.js';
 import { PITCH_LATENCY_FRAMES } from './effectsGraph.js';
 import { call, on } from './host.js';
@@ -776,7 +777,7 @@ async function doSearch(text) {
   $('results').innerHTML = emptyHtml(t('search.searching'));
   const link = linkedTrack(text);
   try {
-    results = link ? [await link.source.track(link.id)] : await searchSource.search(text.trim());
+    results = link ? [await link.source.track(link.id)] : artistFirst(text, await searchSource.search(text.trim()));
   } catch (e) {
     console.error('搜尋失敗', e);
     $('results').innerHTML = emptyHtml(t(link ? 'search.linkFailed' : 'search.failed'));
@@ -1617,7 +1618,7 @@ async function findTracks(request) {
   if (typeof request.query !== 'string' || !request.query.trim()) throw new RequestError(400, '要給 query');
   let found;
   try {
-    found = await source.search(request.query.trim());
+    found = artistFirst(request.query, await source.search(request.query.trim()));
   } catch (e) {
     throw new RequestError(502, `${source.name} 搜尋失敗：${e.message}`);
   }

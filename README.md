@@ -62,7 +62,7 @@ vox://dequeue?source=ytm&id=QoXDQa9L12A
 ```
 
 - `open`：打開 Vox，已經開著就把視窗叫到前面。
-- `queue`：把歌加進待播清單，沒在播就直接播。`query` 給歌名，可以寫成「歌名/歌手」，加入搜尋結果的第一首；加上 `source` 就只在那個平台搜，可以是 `ytm` 或 `spotify`，不給就用 Vox 搜尋框目前選的平台。知道是哪一首的話，也可以給 `source` 加 `id`。加 `insert=true` 會排到下一首。
+- `queue`：把歌加進待播清單，沒在播就直接播。`query` 給歌名，加入搜尋結果的第一首；寫成「歌名/歌手」時，歌手或上傳者符合的排到最前面，其中標題含歌名的再優先，都不符合就照平台自己的排序；加上 `source` 就只在那個平台搜，可以是 `ytm` 或 `spotify`，不給就用 Vox 搜尋框目前選的平台。知道是哪一首的話，也可以給 `source` 加 `id`。加 `insert=true` 會排到下一首。
 - `command`：`action` 可以是 `play`、`pause`、`next`。
 - `dequeue`：從待播清單移除一首。給 `query` 會移除用同一段 `query` 點的那首，也可以給 `source` 加 `id`。有好幾首符合就移除最前面那首。
 
