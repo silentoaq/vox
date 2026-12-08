@@ -483,7 +483,7 @@ function renderLanguagePicker() {
 }
 
 const shownTracks = () => (karaokeOn ? OUTPUT_TRACKS : ['acc']);
-const trackName = (track) => t(karaokeOn ? `output.track.${track}` : 'output.track.orig');
+const trackName = (track) => t(`output.track.${karaokeOn ? track : 'orig'}`);
 
 function renderOutputs() {
   const tracks = shownTracks();
