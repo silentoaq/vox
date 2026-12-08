@@ -6,10 +6,13 @@
 
 #include <winrt/base.h>
 
+#include "files.h"
 #include "install.h"
 #include "link.h"
+#include "log.h"
 #include "mainWindow.h"
 #include "updater.h"
+#include "version.h"
 
 namespace {
 
@@ -23,7 +26,14 @@ HWND findRunningWindow() {
 
 void forwardToRunning(const std::wstring& arg) {
   HWND hwnd = findRunningWindow();
-  if (!hwnd) return;
+  const wchar_t* stuck = !hwnd                   ? L"另一個 Vox 握著單一實例鎖，但找不到它的視窗"
+                         : IsHungAppWindow(hwnd) ? L"另一個 Vox 的視窗沒有回應"
+                                                 : nullptr;
+  if (stuck) {
+    writeLog(stuck);
+    if (arg.empty()) promptReinstall(Text::InstanceStuck);
+    return;
+  }
   COPYDATASTRUCT data{};
   if (arg.empty()) {
     DWORD pid = 0;
@@ -35,7 +45,10 @@ void forwardToRunning(const std::wstring& arg) {
     data.cbData = DWORD(arg.size() * sizeof(wchar_t));
     data.lpData = const_cast<wchar_t*>(arg.data());
   }
+  writeLog(L"轉給另一個 Vox");
+  const ULONGLONG started = GetTickCount64();
   SendMessageW(hwnd, WM_COPYDATA, 0, reinterpret_cast<LPARAM>(&data));
+  writeLog(L"轉好了，花了 " + std::to_wstring(GetTickCount64() - started) + L" 毫秒");
 }
 
 }
@@ -48,9 +61,11 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
   std::wstring arg = argc > 1 ? argv[1] : L"";
   LocalFree(argv);
   if (isOpenLink(arg)) arg.clear();
+  writeLog(L"開啟 " VOX_VERSION_STRING L" " + exeDir() + (arg.empty() ? L"" : L"，連結 " + arg));
 
   HANDLE mutex = CreateMutexW(nullptr, FALSE, kInstanceMutex);
   if (GetLastError() == ERROR_ALREADY_EXISTS) {
+    writeLog(L"另一個 Vox 握著單一實例鎖");
     forwardToRunning(arg);
     return 0;
   }
@@ -59,6 +74,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
   winrt::init_apartment(winrt::apartment_type::single_threaded);
   const auto dir = installedDir();
   if (dir) {
+    SetCurrentDirectoryW(dir->c_str());
     repairLinkRegistration(*dir);
     if (arg.empty() && launchStagedUpdate()) return 0;
   }
@@ -73,7 +89,9 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
       TranslateMessage(&msg);
       DispatchMessageW(&msg);
     }
+    writeLog(L"主視窗關了");
   }
+  writeLog(L"收尾完成");
   if (dir) installStagedUpdate();
   CloseHandle(mutex);
   return 0;

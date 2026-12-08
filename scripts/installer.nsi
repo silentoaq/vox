@@ -14,6 +14,10 @@ SetCompressor /SOLID lzma
 !define LINK_KEY "Software\Classes\vox"
 !define WINDOW_CLASS "vox.main"
 !define INSTANCE_MUTEX "Local\vox.instance"
+!define CURRENT_DIR "current"
+!define NEXT_DIR "next"
+!define PARTIAL_DIR "next.partial"
+!define OLD_DIR "old"
 !define CLOSE_POLL_MS 200
 !define CLOSE_POLLS 50
 
@@ -49,9 +53,30 @@ Var updating
 LangString appRunning ${LANG_ENGLISH} "Vox is running.$\r$\n$\r$\nClick OK to close Vox and continue."
 LangString appRunning ${LANG_TRADCHINESE} "Vox 正在執行。$\r$\n$\r$\n按「確定」會關閉 Vox 並繼續。"
 LangString appRunning ${LANG_SIMPCHINESE} "Vox 正在运行。$\r$\n$\r$\n点击“确定”会关闭 Vox 并继续。"
-LangString appStuck ${LANG_ENGLISH} "Vox didn't close. Close the Vox window and try again."
-LangString appStuck ${LANG_TRADCHINESE} "Vox 沒有關閉。請關閉 Vox 的視窗，再試一次。"
-LangString appStuck ${LANG_SIMPCHINESE} "Vox 没有关闭。请关闭 Vox 的窗口，然后重试。"
+LangString appHung ${LANG_ENGLISH} "Vox isn't responding.$\r$\n$\r$\nClick OK to force Vox to close and continue."
+LangString appHung ${LANG_TRADCHINESE} "Vox 沒有回應。$\r$\n$\r$\n按「確定」會強制結束 Vox 並繼續。"
+LangString appHung ${LANG_SIMPCHINESE} "Vox 没有响应。$\r$\n$\r$\n点击“确定”会强制结束 Vox 并继续。"
+LangString appStuck ${LANG_ENGLISH} "Vox still didn't close. Close any other Vox, or restart Windows, and try again."
+LangString appStuck ${LANG_TRADCHINESE} "Vox 還是沒有關閉。請關掉其他的 Vox，或重新開機後再試一次。"
+LangString appStuck ${LANG_SIMPCHINESE} "Vox 还是没有关闭。请关掉其他的 Vox，或重启电脑后再试一次。"
+LangString installFailed ${LANG_ENGLISH} "Setup didn't finish: $0$\r$\n$\r$\nRun the installer again."
+LangString installFailed ${LANG_TRADCHINESE} "安裝沒有完成：$0$\r$\n$\r$\n請再執行一次安裝程式。"
+LangString installFailed ${LANG_SIMPCHINESE} "安装没有完成：$0$\r$\n$\r$\n请再运行一次安装程序。"
+LangString writeFailed ${LANG_ENGLISH} "some files couldn't be written."
+LangString writeFailed ${LANG_TRADCHINESE} "有檔案寫不進去。"
+LangString writeFailed ${LANG_SIMPCHINESE} "有文件写不进去。"
+LangString fileMissing ${LANG_ENGLISH} "$1 is missing."
+LangString fileMissing ${LANG_TRADCHINESE} "少了 $1。"
+LangString fileMissing ${LANG_SIMPCHINESE} "少了 $1。"
+LangString stagingBusy ${LANG_ENGLISH} "the new version couldn't be put in place."
+LangString stagingBusy ${LANG_TRADCHINESE} "新版放不進安裝資料夾。"
+LangString stagingBusy ${LANG_SIMPCHINESE} "新版放不进安装文件夹。"
+LangString launcherBusy ${LANG_ENGLISH} "${APP_EXE} is in use."
+LangString launcherBusy ${LANG_TRADCHINESE} "${APP_EXE} 正在被使用。"
+LangString launcherBusy ${LANG_SIMPCHINESE} "${APP_EXE} 正在被使用。"
+LangString swapPending ${LANG_ENGLISH} "Vox's files are in use. The new version will be switched in the next time you open Vox."
+LangString swapPending ${LANG_TRADCHINESE} "Vox 的檔案正在被使用，新版會在下次開 Vox 時換上。"
+LangString swapPending ${LANG_SIMPCHINESE} "Vox 的文件正在被使用，新版会在下次打开 Vox 时换上。"
 LangString removeData ${LANG_ENGLISH} "Also delete your Vox favorites, playlists, play history, sign-ins and karaoke cache?$\r$\n$\r$\nChoose No to keep them for when you install Vox again."
 LangString removeData ${LANG_TRADCHINESE} "要一併刪除 Vox 的收藏、歌單、播放紀錄、登入資料和伴唱快取嗎？$\r$\n$\r$\n選「否」會保留，之後重新安裝可以接續使用。"
 LangString removeData ${LANG_SIMPCHINESE} "要同时删除 Vox 的收藏、歌单、播放记录、登录信息和伴唱缓存吗？$\r$\n$\r$\n选“否”会保留，以后重新安装可以继续使用。"
@@ -63,7 +88,16 @@ VIAddVersionKey /LANG=${LANG_ENGLISH} "FileVersion" "${VERSION}"
 VIAddVersionKey /LANG=${LANG_ENGLISH} "FileDescription" "${APP_NAME} Setup"
 VIAddVersionKey /LANG=${LANG_ENGLISH} "LegalCopyright" "GPL-3.0"
 
-!include "${FILES_NSH}"
+!include /CHARSET=UTF8 "${FILES_NSH}"
+
+!macro removeLegacyLayout
+  RMDir /r "$INSTDIR\ui"
+  RMDir /r "$INSTDIR\models"
+  Delete "$INSTDIR\vox-separate.exe"
+  Delete "$INSTDIR\onnxruntime.dll"
+  Delete "$INSTDIR\LICENSE.txt"
+  Delete "$INSTDIR\THIRD_PARTY_NOTICES.txt"
+!macroend
 
 !macro pickLanguage
   System::Call 'kernel32::GetUserDefaultUILanguage() i.r0'
@@ -91,6 +125,7 @@ VIAddVersionKey /LANG=${LANG_ENGLISH} "LegalCopyright" "GPL-3.0"
       SendMessage $0 ${WM_CLOSE} 0 0
     ${EndIf}
     StrCpy $3 0
+    StrCpy $4 0
     ${Do}
       System::Call 'kernel32::OpenMutexW(i 0x00100000, i 0, w "${INSTANCE_MUTEX}") p.r1'
       ${If} $1 P= 0
@@ -99,8 +134,17 @@ VIAddVersionKey /LANG=${LANG_ENGLISH} "LegalCopyright" "GPL-3.0"
       System::Call 'kernel32::CloseHandle(p r1)'
       IntOp $3 $3 + 1
       ${If} $3 > ${CLOSE_POLLS}
-        MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(appStuck)" /SD IDCANCEL IDRETRY +2
-        Quit
+        ${If} $4 = 0
+          MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "$(appHung)" /SD IDOK IDOK +2
+          Quit
+          InitPluginsDir
+          File "/oname=$PLUGINSDIR\launcher.exe" "${LAUNCHER}"
+          ExecWait '"$PLUGINSDIR\launcher.exe" --end "$INSTDIR"'
+          StrCpy $4 1
+        ${Else}
+          MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(appStuck)" /SD IDCANCEL IDRETRY +2
+          Quit
+        ${EndIf}
         StrCpy $3 0
       ${EndIf}
       Sleep ${CLOSE_POLL_MS}
@@ -137,11 +181,55 @@ Function appendAppFolder
   ${EndIf}
 FunctionEnd
 
+Function fail
+  SetOutPath "$INSTDIR"
+  RMDir /r "$INSTDIR\${PARTIAL_DIR}"
+  Delete "$INSTDIR\${APP_EXE}.new"
+  MessageBox MB_OK|MB_ICONSTOP "$(installFailed)" /SD IDOK
+  SetErrorLevel 2
+  Quit
+FunctionEnd
+
 Section
   Call closeApp
+  RMDir /r "$INSTDIR\${PARTIAL_DIR}"
+  ClearErrors
+  SetOutPath "$INSTDIR\${PARTIAL_DIR}"
+  File /r "${PAYLOAD}\*.*"
+  ${If} ${Errors}
+    StrCpy $0 "$(writeFailed)"
+    Call fail
+  ${EndIf}
+  !insertmacro findMissingFiles "$INSTDIR\${PARTIAL_DIR}"
+  ${If} $1 != ""
+    StrCpy $0 "$(fileMissing)"
+    Call fail
+  ${EndIf}
+
   SetOutPath "$INSTDIR"
-  !insertmacro removeAppFiles
-  File /r "${SOURCE}\*.*"
+  RMDir /r "$INSTDIR\${NEXT_DIR}"
+  ClearErrors
+  Rename "$INSTDIR\${PARTIAL_DIR}" "$INSTDIR\${NEXT_DIR}"
+  ${If} ${Errors}
+    StrCpy $0 "$(stagingBusy)"
+    Call fail
+  ${EndIf}
+  ClearErrors
+  File "/oname=$INSTDIR\${APP_EXE}.new" "${LAUNCHER}"
+  ${If} ${Errors}
+    StrCpy $0 "$(writeFailed)"
+    Call fail
+  ${EndIf}
+  System::Call 'kernel32::MoveFileExW(w "$INSTDIR\${APP_EXE}.new", w "$INSTDIR\${APP_EXE}", i 9) i.r2'
+  ${If} $2 = 0
+    StrCpy $0 "$(launcherBusy)"
+    Call fail
+  ${EndIf}
+  !insertmacro removeLegacyLayout
+  ExecWait '"$INSTDIR\${APP_EXE}" --apply' $2
+  ${If} $2 <> 0
+    MessageBox MB_OK|MB_ICONINFORMATION "$(swapPending)" /SD IDOK
+  ${EndIf}
   WriteUninstaller "$INSTDIR\${UNINSTALLER}"
 
   WriteRegStr HKCU "${LINK_KEY}" "" "URL:${APP_NAME}"
@@ -172,7 +260,13 @@ SectionEnd
 
 Section "Uninstall"
   Call un.closeApp
-  !insertmacro removeAppFiles
+  RMDir /r "$INSTDIR\${CURRENT_DIR}"
+  RMDir /r "$INSTDIR\${NEXT_DIR}"
+  RMDir /r "$INSTDIR\${PARTIAL_DIR}"
+  RMDir /r "$INSTDIR\${OLD_DIR}"
+  !insertmacro removeLegacyLayout
+  Delete "$INSTDIR\${APP_EXE}"
+  Delete "$INSTDIR\${APP_EXE}.new"
   Delete "$INSTDIR\${UNINSTALLER}"
   RMDir "$INSTDIR"
   Delete "$SMPROGRAMS\${APP_NAME}.lnk"

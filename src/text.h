@@ -33,7 +33,13 @@
   X(VbCableStart, L"VB-Cable 安裝程式開不起來，錯誤碼 {0}", L"VB-Cable 安装程序无法启动，错误码 {0}", L"The VB-Cable installer couldn't start (error {0})") \
   X(VbCableFailed, L"VB-Cable 安裝失敗，錯誤碼 {0}", L"VB-Cable 安装失败，错误码 {0}", L"VB-Cable install failed (error {0})") \
   X(VbCableDefaultsRead, L"讀不到預設音訊裝置，錯誤碼 {0}", L"读不到默认音频设备，错误码 {0}", L"Couldn't read the default audio devices (error {0})") \
-  X(VbCableDefaultsRestore, L"預設音訊裝置沒能改回來，錯誤碼 {0}", L"默认音频设备没能改回来，错误码 {0}", L"Couldn't switch the default audio devices back (error {0})")
+  X(VbCableDefaultsRestore, L"預設音訊裝置沒能改回來，錯誤碼 {0}", L"默认音频设备没能改回来，错误码 {0}", L"Couldn't switch the default audio devices back (error {0})") \
+  X(FilesBroken, L"Vox 的檔案不完整，開不起來。請重新安裝 Vox，按「確定」下載安裝程式。", \
+    L"Vox 的文件不完整，无法启动。请重新安装 Vox，点击“确定”下载安装程序。", \
+    L"Some of Vox's files are missing, so it can't start. Reinstall Vox: click OK to download the installer.") \
+  X(InstanceStuck, L"有一個 Vox 卡在背景沒有回應，這次開不起來。請重新安裝 Vox，安裝時會把它關掉。按「確定」下載安裝程式。", \
+    L"有一个 Vox 卡在后台没有响应，这次无法启动。请重新安装 Vox，安装时会把它关掉。点击“确定”下载安装程序。", \
+    L"Another Vox is stuck in the background and not responding, so Vox can't start. Reinstall Vox and the installer will close it. Click OK to download the installer.")
 
 enum class Text {
 #define VOX_TEXT_ID(id, zhTw, zhCn, en) id,

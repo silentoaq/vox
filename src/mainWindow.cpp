@@ -12,6 +12,7 @@
 #include "files.h"
 #include "link.h"
 #include "lockdown.h"
+#include "log.h"
 #include "vbcable.h"
 
 using Microsoft::WRL::Callback;
@@ -341,7 +342,9 @@ void MainWindow::activate() {
 }
 
 HRESULT MainWindow::fatal(Text step, HRESULT hr) {
-  MessageBoxW(hwnd_, tr(Text::StartFailed, {APP_NAME, tr(step), hexText(hr)}).c_str(), APP_NAME, MB_ICONERROR);
+  const std::wstring message = tr(Text::StartFailed, {APP_NAME, tr(step), hexText(hr)});
+  writeLog(message);
+  MessageBoxW(hwnd_, message.c_str(), APP_NAME, MB_ICONERROR);
   DestroyWindow(hwnd_);
   return hr;
 }

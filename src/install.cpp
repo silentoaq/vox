@@ -1,5 +1,6 @@
 #include "install.h"
 
+#include <shellapi.h>
 #include <shlobj.h>
 
 #include <regex>
@@ -32,10 +33,11 @@ bool isVersionText(const std::wstring& text) {
 std::optional<std::wstring> installedDir() {
   auto location = readString(kUninstallKey, L"InstallLocation");
   if (!location) return std::nullopt;
+  const std::wstring current = *location + kCurrentDir;
   const std::wstring dir = exeDir();
-  if (CompareStringOrdinal(location->c_str(), int(location->size()), dir.c_str(), int(dir.size()), TRUE) != CSTR_EQUAL)
+  if (CompareStringOrdinal(current.c_str(), int(current.size()), dir.c_str(), int(dir.size()), TRUE) != CSTR_EQUAL)
     return std::nullopt;
-  return dir;
+  return location;
 }
 
 void repairLinkRegistration(const std::wstring& dir) {
@@ -48,4 +50,9 @@ void repairLinkRegistration(const std::wstring& dir) {
                        writeString(key + L"\\shell\\open\\command", nullptr, command);
   if (!written) OutputDebugStringW(L"vox:// 的登錄寫不進去\n");
   SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
+}
+
+void promptReinstall(Text message) {
+  if (MessageBoxW(nullptr, tr(message), APP_NAME, MB_OKCANCEL | MB_ICONWARNING) == IDOK)
+    ShellExecuteW(nullptr, L"open", kDownloadUrl, nullptr, nullptr, SW_SHOWNORMAL);
 }

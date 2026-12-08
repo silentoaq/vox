@@ -6,10 +6,8 @@
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $build = Join-Path $root 'build-release'
-$makensis = Join-Path $root 'deps\nsis\makensis.exe'
 $utf8 = New-Object Text.UTF8Encoding $false
 if ($Bucket -and (git -C $root status --porcelain)) { throw '有還沒提交的修改' }
-if (-not (Test-Path $makensis)) { throw "少了 $makensis，先跑 scripts\deps.ps1" }
 if ($Bucket) {
   . (Join-Path $PSScriptRoot 'r2.ps1')
   $previousBlobs = @(
@@ -28,37 +26,15 @@ $filesUrl = $UpdateUrl -replace '/latest$', '/files'
 $version = (Get-Date).ToString('yyyy.MM.dd', [Globalization.CultureInfo]::InvariantCulture)
 $taken = @(git -C $root tag -l "v$version" "v$version.*" | ForEach-Object { if ($_ -match '^v[0-9]+\.[0-9]+\.[0-9]+\.([0-9]+)$') { [int]$Matches[1] } else { 0 } })
 if ($taken.Count) { $version = "$version.$(1 + ($taken | Measure-Object -Maximum).Maximum)" }
-$parts = @($version.Split('.'))
-$versionNumbers = (@($parts) + @('0') * (4 - $parts.Count)) -join '.'
-
-cmake -S $root -B $build -DVOX_DEVTOOLS=OFF "-DVOX_UPDATE_URL=$UpdateUrl" "-DVOX_VERSION=$version"
-if ($LASTEXITCODE -ne 0) { throw '設定建置失敗' }
-cmake --build $build --config Release --target vox vox-separate
-if ($LASTEXITCODE -ne 0) { throw '建置失敗' }
 
 $out = Join-Path $build "release\v$version"
-$app = Join-Path $out 'app'
 $upload = Join-Path $out 'upload'
 $latest = Join-Path $upload 'latest'
 $blobs = Join-Path $upload 'files'
 if (Test-Path $out) { Remove-Item -Recurse -Force $out }
-New-Item -ItemType Directory -Force $app, $latest, $blobs | Out-Null
-$built = Join-Path $build 'Release'
-$removals = @('!macro removeAppFiles')
-foreach ($name in @('Vox.exe', 'vox-separate.exe', 'onnxruntime.dll', 'LICENSE.txt', 'THIRD_PARTY_NOTICES.txt', 'ui', 'models')) {
-  $source = Join-Path $built $name
-  if (-not (Test-Path $source)) { throw "建置結果裡少了 $name" }
-  Copy-Item -Recurse $source $app
-  $removals += if ((Get-Item $source).PSIsContainer) { "  RMDir /r `"`$INSTDIR\$name`"" } else { "  Delete `"`$INSTDIR\$name`"" }
-}
-$removals += '!macroend'
-$filesNsh = Join-Path $out 'files.nsh'
-[IO.File]::WriteAllText($filesNsh, ($removals -join "`r`n") + "`r`n", $utf8)
-
+New-Item -ItemType Directory -Force $latest, $blobs | Out-Null
 $setup = Join-Path $latest 'VoxSetup.exe'
-& $makensis /V2 "/DVERSION=$version" "/DVERSION_NUMBERS=$versionNumbers" "/DSOURCE=$app" "/DOUTPUT=$setup" `
-  "/DICON=$(Join-Path $root 'res\vox.ico')" "/DFILES_NSH=$filesNsh" (Join-Path $root 'scripts\installer.nsi')
-if ($LASTEXITCODE -ne 0) { throw '安裝檔打包失敗' }
+& (Join-Path $PSScriptRoot 'package.ps1') -Version $version -UpdateUrl $UpdateUrl -Setup $setup -Work $out
 
 $sha = (Get-FileHash -Algorithm SHA256 $setup).Hash.ToLowerInvariant()
 $size = (Get-Item $setup).Length

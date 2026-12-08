@@ -16,6 +16,7 @@
 #include "files.h"
 #include "http.h"
 #include "install.h"
+#include "log.h"
 #include "sha256.h"
 #include "version.h"
 
@@ -182,8 +183,11 @@ bool runStagedInstaller(const wchar_t* flag) {
   std::wstring commandLine = L"\"" + installer + L"\"" + flag;
   STARTUPINFOW startup{sizeof startup};
   PROCESS_INFORMATION process{};
-  if (!CreateProcessW(installer.c_str(), commandLine.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &startup, &process))
+  if (!CreateProcessW(installer.c_str(), commandLine.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &startup, &process)) {
+    writeLog(L"新版 " + release->version + L" 的安裝程式開不起來，錯誤碼 " + std::to_wstring(GetLastError()));
     return false;
+  }
+  writeLog(L"開始裝新版 " + release->version + L"，參數" + flag);
   CloseHandle(process.hThread);
   CloseHandle(process.hProcess);
   return true;
@@ -216,6 +220,7 @@ void Updater::started() {
   if (!dir_ || checked_) return;
   checked_ = true;
   if (auto staged = stagedRelease(); staged && readUtf8File(stagingDir() + kAttemptedFile) == staged->version) {
+    writeLog(L"新版 " + staged->version + L" 沒裝成功");
     writeUtf8File(appDataDir() + kRejectedFile, staged->version);
     removeStaging();
     shared_->notify({L"rejected", staged->version, {}});
@@ -229,7 +234,10 @@ void Updater::started() {
       UpdateStatus status = checkSafely();
       lock.lock();
       if (shared->closed) break;
-      if (!status.state.empty() && !sameStatus(status, last)) shared->notify(status);
+      if (!status.state.empty() && !sameStatus(status, last)) {
+        if (!status.message.empty()) writeLog(status.message);
+        shared->notify(status);
+      }
       last = status;
       shared->wake.wait_for(lock, kCheckInterval, [&] { return shared->closed; });
     }

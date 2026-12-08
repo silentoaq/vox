@@ -24,7 +24,8 @@ Vox 是用 C++ 寫的小程式，畫面交給系統內建的網頁元件，Windo
 
 - 需要 Windows 10 或 11（64 位元）和 WebView2 Runtime。Windows 11 內建，Windows 10 大多也已經有，沒有的話到[微軟的下載頁](https://developer.microsoft.com/microsoft-edge/webview2/)裝。
 - 不需要系統管理員權限。預設裝在 `%LOCALAPPDATA%\Programs\Vox`，安裝時可以改位置。
-- 之後會自動更新：Vox 開著時每小時檢查一次，有新版就在背景下載，關掉 Vox 時裝好。
+- 之後會自動更新：Vox 開著時每小時檢查一次，有新版就在背景下載，關掉 Vox 時裝好。新版會先完整放進安裝資料夾，確認每個檔都在才換上，裝到一半斷電或關機，留下的還是原本那版。
+- 開不起來或更新沒成功時，紀錄在 `%LOCALAPPDATA%\Vox\vox.log`。
 - 解除安裝在 Windows 的「應用程式」裡。最後會問要不要一併刪除收藏、歌單、播放紀錄和登入資料，選「否」就保留。
 
 ### Mac
@@ -128,7 +129,7 @@ Mac 的畫面由 Vox 在本機 `localhost:47391` 開的伺服器提供，只接�
 - `mac\`：Mac 的同一套功能，用 AppKit 和 WebKit。
 - `separate\`：人聲分離，獨立的執行檔。
 - `ui\`：畫面，沒有建置步驟的 HTML、CSS、JavaScript。升降調在瀏覽器的聲音執行緒上跑，建置時會把 SoundTouch 和 `ui\js\pitchWorklet.js` 合成 `vox-pitch-worklet.js`。
-- `scripts\installer.nsi`：NSIS 安裝程式，也負責解除安裝。
+- `scripts\installer.nsi`：NSIS 安裝程式，也負責解除安裝。安裝資料夾最上層的 `Vox.exe` 是 `src\launcher.cpp` 編出的啟動程式，程式本體在 `current\`。安裝程式把新版解到 `next\`，啟動程式在 Vox 沒開時把 `current\` 換成它，再開 `current\Vox.exe`。
 
 ### 翻譯
 
@@ -160,7 +161,7 @@ python scripts\halfWeights.py core.onnx deps\models\demucs-hdemucs_mmi-10s.onnx
 powershell -File scripts\release.ps1 -Key <私鑰檔> -Bucket <R2 bucket>
 ```
 
-這會建置、用 NSIS 打包成 `VoxSetup.exe`、把安裝程式的雜湊寫進 `update.json` 並簽章；Mac 版交給 GitHub Actions 建置，腳本等它建好、把 `Vox.zip` 的雜湊寫進 `mac.json` 並簽章，所以發版前要先把目前的分支推上 GitHub。接著用 `wrangler` 傳到 Cloudflare R2，最後打標籤、建 GitHub Release。不加 `-Bucket` 就只產生上傳資料夾，裡面的 `latest\` 和 `files\` 照原樣放到任何靜態主機都可以。
+這會建置、用 NSIS 打包成 `VoxSetup.exe`、把安裝程式的雜湊寫進 `update.json` 並簽章；Mac 版交給 GitHub Actions 建置，腳本等它建好、把 `Vox.zip` 的雜湊寫進 `mac.json` 並簽章，所以發版前要先把目前的分支推上 GitHub。接著用 `wrangler` 傳到 Cloudflare R2，最後打標籤、建 GitHub Release。不加 `-Bucket` 就只產生上傳資料夾，裡面的 `latest\` 和 `files\` 照原樣放到任何靜態主機都可以。只要 Windows 安裝檔、不發版，用 `scripts\package.ps1 -Version <版本> -UpdateUrl <更新網址> -Setup <輸出的安裝檔> -Work <暫存資料夾>`。
 
 版本號是發版當天的日期，像 `2026.11.16`，同一天再發一次就是 `2026.11.16.1`，腳本照 git 標籤自己算。更新網址改 `CMakeLists.txt` 的 `VOX_UPDATE_URL`。
 
