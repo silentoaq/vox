@@ -59,6 +59,15 @@ std::vector<int> versionParts(const std::wstring& text) {
 
 bool newer(const std::wstring& candidate, const std::wstring& base) { return versionParts(candidate) > versionParts(base); }
 
+bool installPending(const std::wstring& dir) {
+  if (HANDLE installing = OpenMutexW(SYNCHRONIZE, FALSE, kInstallMutex)) {
+    CloseHandle(installing);
+    return true;
+  }
+  if (GetLastError() != ERROR_FILE_NOT_FOUND) return true;
+  return GetFileAttributesW((dir + kNextDir).c_str()) != INVALID_FILE_ATTRIBUTES;
+}
+
 std::optional<std::string> readBytes(const std::wstring& path) {
   HANDLE file = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
   if (file == INVALID_HANDLE_VALUE) return std::nullopt;
@@ -219,7 +228,8 @@ Updater::~Updater() {
 void Updater::started() {
   if (!dir_ || checked_) return;
   checked_ = true;
-  if (auto staged = stagedRelease(); staged && readUtf8File(stagingDir() + kAttemptedFile) == staged->version) {
+  if (auto staged = stagedRelease(); staged && newer(staged->version, kVersion) &&
+                                     readUtf8File(stagingDir() + kAttemptedFile) == staged->version && !installPending(*dir_)) {
     writeLog(L"新版 " + staged->version + L" 沒裝成功");
     writeUtf8File(appDataDir() + kRejectedFile, staged->version);
     removeStaging();

@@ -14,6 +14,7 @@ SetCompressor /SOLID lzma
 !define LINK_KEY "Software\Classes\vox"
 !define WINDOW_CLASS "vox.main"
 !define INSTANCE_MUTEX "Local\vox.instance"
+!define INSTALL_MUTEX "Local\vox.install"
 !define CURRENT_DIR "current"
 !define NEXT_DIR "next"
 !define PARTIAL_DIR "next.partial"
@@ -62,6 +63,9 @@ LangString appStuck ${LANG_SIMPCHINESE} "Vox 还是没有关闭。请关掉其�
 LangString installFailed ${LANG_ENGLISH} "Setup didn't finish: $0$\r$\n$\r$\nRun the installer again."
 LangString installFailed ${LANG_TRADCHINESE} "安裝沒有完成：$0$\r$\n$\r$\n請再執行一次安裝程式。"
 LangString installFailed ${LANG_SIMPCHINESE} "安装没有完成：$0$\r$\n$\r$\n请再运行一次安装程序。"
+LangString lockFailed ${LANG_ENGLISH} "couldn't check whether another copy of Setup is running."
+LangString lockFailed ${LANG_TRADCHINESE} "無法確認有沒有另一個安裝程式正在執行。"
+LangString lockFailed ${LANG_SIMPCHINESE} "无法确认有没有另一个安装程序正在运行。"
 LangString writeFailed ${LANG_ENGLISH} "some files couldn't be written."
 LangString writeFailed ${LANG_TRADCHINESE} "有檔案寫不進去。"
 LangString writeFailed ${LANG_SIMPCHINESE} "有文件写不进去。"
@@ -191,6 +195,12 @@ Function fail
 FunctionEnd
 
 Section
+  System::Call 'kernel32::CreateMutexW(p 0, i 0, w "${INSTALL_MUTEX}") p.r0'
+  ${If} $0 P= 0
+    StrCpy $0 "$(lockFailed)"
+    Call fail
+  ${EndIf}
+  System::Call 'kernel32::WaitForSingleObject(p r0, i -1)'
   Call closeApp
   RMDir /r "$INSTDIR\${PARTIAL_DIR}"
   ClearErrors
