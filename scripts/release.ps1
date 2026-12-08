@@ -10,6 +10,13 @@ $makensis = Join-Path $root 'deps\nsis\makensis.exe'
 $utf8 = New-Object Text.UTF8Encoding $false
 if ($Bucket -and (git -C $root status --porcelain)) { throw '有還沒提交的修改' }
 if (-not (Test-Path $makensis)) { throw "少了 $makensis，先跑 scripts\deps.ps1" }
+if ($Bucket) {
+  . (Join-Path $PSScriptRoot 'r2.ps1')
+  $previousBlobs = @(
+    (Read-R2Text $Bucket 'latest/update.json' | ConvertFrom-Json).installer.sha256,
+    (Read-R2Text $Bucket 'latest/mac.json' | ConvertFrom-Json).archive.sha256
+  )
+}
 
 if (-not $UpdateUrl) {
   if ((Get-Content (Join-Path $root 'CMakeLists.txt') -Raw) -notmatch 'set\(VOX_UPDATE_URL "([^"]+)"') { throw 'CMakeLists.txt 裡找不到 VOX_UPDATE_URL' }
@@ -135,4 +142,24 @@ if ($Bucket) {
       -Headers $headers -ContentType 'application/octet-stream' -InFile $asset | Out-Null
   }
   "GitHub Release：$($release.html_url)"
+
+  if ((Get-Content (Join-Path $PSScriptRoot 'deps.ps1') -Raw) -notmatch "\`$modelHash\s*=\s*'([0-9a-f]{64})'") { throw 'deps.ps1 裡找不到模型檔的 sha256' }
+  $modelHash = $Matches[1]
+  $legacyBlobs = @((Read-R2Text $Bucket 'latest/manifest.json' | ConvertFrom-Json).files.sha256)
+  $keep = @(@($sha, $macSha, $modelHash) + $previousBlobs + $legacyBlobs | ForEach-Object { "files/$_" })
+  $objects = Get-R2Objects $Bucket
+  $missing = @($keep | Where-Object { $objects.Key -notcontains $_ })
+  if ($missing.Count) { throw "桶裡少了要保留的檔，先不清：$($missing -join '、')" }
+  $cutoff = [DateTime]::UtcNow.AddHours(-48)
+  $stale = @($objects | Where-Object { $_.Key -like 'files/*' -and $keep -notcontains $_.Key -and $_.LastModified -lt $cutoff })
+  foreach ($object in $stale) { Remove-R2Object $Bucket $object.Key }
+  "清掉 $($stale.Count) 個舊檔，$([math]::Round(($stale | Measure-Object Size -Sum).Sum / 1MB)) MB"
+  foreach ($url in @("$filesUrl/$sha", "$filesUrl/$macSha", "$filesUrl/$modelHash", "$UpdateUrl/update.json")) {
+    $request = [Net.HttpWebRequest]::Create($url)
+    $request.AddRange(0, 0)
+    $response = $request.GetResponse()
+    $status = [int]$response.StatusCode
+    $response.Close()
+    if ($status -ne 206) { throw "清完之後 $url 回 $status" }
+  }
 }
