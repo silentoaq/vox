@@ -61,8 +61,9 @@ DesktopLyrics::DesktopLyrics(HINSTANCE instance, Command command, Failed failed)
   wc.hIcon = appIcon(instance, SM_CXICON);
   wc.hIconSm = appIcon(instance, SM_CXSMICON);
   RegisterClassExW(&wc);
-  CreateWindowExW(WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, kClass, APP_NAME,
-                  WS_POPUP | WS_THICKFRAME, 0, 0, 1, 1, nullptr, nullptr, instance, this);
+  CreateWindowExW(WS_EX_NOREDIRECTIONBITMAP | WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+                  kClass, APP_NAME, WS_POPUP | WS_THICKFRAME, 0, 0, 1, 1, nullptr, nullptr, instance, this);
+  SetLayeredWindowAttributes(hwnd_, 0, 255, LWA_ALPHA);
   height_ = MulDiv(kStartHeight, GetDpiForWindow(hwnd_), 96);
   placeWindow();
   applyLocked();
