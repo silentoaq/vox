@@ -8,6 +8,7 @@
 
 #include "files.h"
 #include "http.h"
+#include "log.h"
 
 namespace {
 
@@ -41,7 +42,7 @@ struct Child {
   HANDLE output = nullptr;
 };
 
-Child spawn(std::wstring commandLine, DWORD priority, HANDLE input = nullptr, HANDLE data = nullptr) {
+Child spawn(std::wstring commandLine, HANDLE input = nullptr, HANDLE data = nullptr) {
   SECURITY_ATTRIBUTES inherit{sizeof inherit, nullptr, TRUE};
   HANDLE read = nullptr;
   HANDLE write = nullptr;
@@ -54,8 +55,7 @@ Child spawn(std::wstring commandLine, DWORD priority, HANDLE input = nullptr, HA
   startup.hStdOutput = data ? data : write;
   startup.hStdError = write;
   PROCESS_INFORMATION info{};
-  BOOL ok = CreateProcessW(nullptr, commandLine.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW | priority, nullptr,
-                           nullptr, &startup, &info);
+  BOOL ok = CreateProcessW(nullptr, commandLine.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr, nullptr, &startup, &info);
   CloseHandle(write);
   if (!ok) {
     CloseHandle(read);
@@ -110,12 +110,18 @@ std::wstring Karaoke::stemsDir() {
   return dir;
 }
 
+bool Karaoke::stopping() {
+  std::lock_guard lock(processLock);
+  return cancelled_;
+}
+
 void Karaoke::prepare(const std::wstring& id, double fromSeconds, bool urgent, std::string cookies) {
-  if (running_ && running_->id == id) return;
+  const bool live = running_ && !stopping();
+  if (live && running_->id == id) return;
   std::erase_if(queue_, [&](const Job& job) { return job.id == id || (!urgent && !job.urgent); });
   if (urgent) queue_.push_front({id, fromSeconds, std::move(cookies), true});
   else queue_.push_back({id, fromSeconds, std::move(cookies), false});
-  if (urgent && running_) {
+  if (urgent && live) {
     queue_.push_back({running_->id, 0, running_->cookies, false});
     cancel(L"讓給優先的歌");
     return;
@@ -126,6 +132,11 @@ void Karaoke::prepare(const std::wstring& id, double fromSeconds, bool urgent, s
 void Karaoke::drop(const std::wstring& id) {
   std::erase_if(queue_, [&](const Job& job) { return job.id == id; });
   if (running_ && running_->id == id) cancel(L"取消分離");
+}
+
+void Karaoke::fail(const std::wstring& id, const std::wstring& message) {
+  writeLog(L"伴唱失敗：" + id + L"，" + message);
+  drop(id);
 }
 
 void Karaoke::startNext() {
@@ -169,6 +180,7 @@ bool Karaoke::ensureYtDlp(const std::wstring& dir, const std::wstring& id) {
 }
 
 void Karaoke::run(Job job) {
+  const ULONGLONG started = GetTickCount64();
   const std::wstring dir = stemsDir() + L"\\" + job.id;
   std::filesystem::create_directories(dir);
   if (exists(dir + L"\\segments.json")) {
@@ -207,7 +219,7 @@ void Karaoke::run(Job job) {
     SetHandleInformation(input, HANDLE_FLAG_INHERIT, 0);
     download = spawn(L"\"" + ytDlp + L"\" -f \"bestaudio[ext=m4a]\" --no-playlist --newline" + cookieArg +
                        L" -o - \"https://www.youtube.com/watch?v=" + job.id + L"\"",
-                     BELOW_NORMAL_PRIORITY_CLASS, nullptr, dataWrite);
+                     nullptr, dataWrite);
     CloseHandle(dataWrite);
     SetHandleInformation(input, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT);
     if (!download.process) {
@@ -241,16 +253,18 @@ void Karaoke::run(Job job) {
   Child child = spawn(L"\"" + exeDir() + L"\\" APP_ID L"-separate.exe\" \"" + modelPath() + L"\" \"" +
                         (cached ? std::wstring(L"-") : source) + L"\" \"" + dir + L"\" " + std::to_wstring(kSeparateThreads) +
                         L" " + from + L" " + std::to_wstring(job.urgent ? kUrgentThreads : kSeparateThreads),
-                      BELOW_NORMAL_PRIORITY_CLASS, input);
+                      input);
   CloseHandle(input);
   std::string tail;
   bool done = false;
+  bool first = true;
   DWORD code = 1;
   if (child.process) {
     {
       std::lock_guard lock(processLock);
       process_ = child.process;
     }
+    writeLog(L"伴唱開始分離 " + job.id);
     code = drain(
       child,
       [&](const std::string& line) {
@@ -259,6 +273,8 @@ void Karaoke::run(Job job) {
           separating = true;
           post({job.id, L"separating", -1, a, b, c});
         } else if (sscanf_s(line.c_str(), "ready %d", &a) == 1) {
+          if (first) writeLog(L"伴唱 " + job.id + L" 第一段好了，花了 " + std::to_wstring((GetTickCount64() - started) / 1000) + L" 秒");
+          first = false;
           post({job.id, L"segment", a});
         } else if (line == "done") {
           done = true;
@@ -287,11 +303,12 @@ void Karaoke::run(Job job) {
   else if (cancelled) post({job.id, L"stopped", -1, 0, 0, 0, reason});
   else if (!child.process) post({job.id, L"error", -1, 0, 0, 0, L"無法啟動分離程式"});
   else if (download.process && downloadCode != 0) post({job.id, L"error", -1, 0, 0, 0, L"下載音訊失敗：" + wide(downloadTail)});
-  else post({job.id, L"stopped", -1, 0, 0, 0, wide(tail)});
+  else post({job.id, L"error", -1, 0, 0, 0, L"分離失敗：" + wide(tail)});
 }
 
 void Karaoke::finish(LPARAM lparam) {
   std::unique_ptr<KaraokeStatus> status(reinterpret_cast<KaraokeStatus*>(lparam));
+  if (status->state == L"error") writeLog(L"伴唱失敗：" + status->id + L"，" + status->message);
   report_(*status);
   const bool terminal = status->state == L"complete" || status->state == L"error" || status->state == L"stopped";
   if (terminal && running_ && running_->id == status->id) {

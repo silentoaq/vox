@@ -285,6 +285,10 @@ void MainWindow::registerMethods() {
     karaoke_->drop(field<NSString>(params, @"id"));
     return @{};
   });
+  bridge_->on(@"karaoke.fail", [this](NSDictionary* params) -> id {
+    karaoke_->fail(field<NSString>(params, @"id"), field<NSString>(params, @"message"));
+    return @{};
+  });
   bridge_->onAsync(@"account.state", [this](NSDictionary* params, Bridge::Respond respond, Bridge::Fail) {
     accounts_->signedIn(field<NSString>(params, @"site"), [respond](bool signedIn) { respond(@{@"signedIn" : @(signedIn)}); });
   });

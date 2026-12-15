@@ -25,6 +25,7 @@ export function createKaraoke() {
   const decoders = new Map();
   const known = new Map();
   const loadedListeners = [];
+  const failedListeners = [];
 
   function createLane(output, tracks) {
     const ctx = new AudioContext(output === '' ? {} : { sinkId: SILENT_SINK });
@@ -74,15 +75,27 @@ export function createKaraoke() {
   const latency = () => lanes[0].effects.latency();
   const heard = (clock) => playing.anchorPosition + (clock.lane.ctx.currentTime - clock.anchorTime) - latency();
 
+  function fail(current, message) {
+    if (current.failed) return;
+    current.failed = true;
+    for (const listener of failedListeners) listener(current.id, message);
+  }
+
   async function load(index) {
-    if (!song.ready.has(index) || song.buffers.has(index) || song.loading.has(index)) return;
+    if (song.failed || !song.ready.has(index) || song.buffers.has(index) || song.loading.has(index)) return;
     const current = song;
     current.loading.add(index);
-    const responses = await Promise.all(TRACKS.map((stem) => fetch(`${stems}/${current.id}/${segmentName(stem, index)}`)));
-    for (const res of responses) if (!res.ok) throw new Error(`伴唱第 ${index} 段讀不到：${res.status}`);
-    const [acc, voc] = await Promise.all(responses.map(async (res) => decode(await res.arrayBuffer())));
-    current.loading.delete(index);
-    current.buffers.set(index, { acc, voc });
+    try {
+      const responses = await Promise.all(TRACKS.map((stem) => fetch(`${stems}/${current.id}/${segmentName(stem, index)}`)));
+      for (const res of responses) if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const [acc, voc] = await Promise.all(responses.map(async (res) => decode(await res.arrayBuffer())));
+      current.buffers.set(index, { acc, voc });
+    } catch (e) {
+      fail(current, `伴唱第 ${index} 段載入失敗：${e.message}`);
+      return;
+    } finally {
+      current.loading.delete(index);
+    }
     if (song !== current) return;
     schedule();
     for (const listener of loadedListeners) listener();
@@ -143,7 +156,15 @@ export function createKaraoke() {
       stop();
       const seen = known.get(id);
       song = id
-        ? { id, stride: seen?.stride ?? 0, total: seen?.total ?? 0, ready: new Set(seen?.ready), buffers: new Map(), loading: new Set() }
+        ? {
+            id,
+            stride: seen?.stride ?? 0,
+            total: seen?.total ?? 0,
+            ready: new Set(seen?.ready),
+            buffers: new Map(),
+            loading: new Set(),
+            failed: false
+          }
         : null;
     },
     async onStatus(status) {
@@ -163,16 +184,24 @@ export function createKaraoke() {
         song.ready.add(status.segment);
       } else if (status.state === 'complete') {
         const current = song;
-        const meta = await (await fetch(`${stems}/${current.id}/segments.json`)).json();
-        current.stride = meta.stride;
-        current.total = meta.segments;
-        for (let i = 0; i < meta.segments; i++) current.ready.add(i);
+        try {
+          const res = await fetch(`${stems}/${current.id}/segments.json`);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const meta = await res.json();
+          current.stride = meta.stride;
+          current.total = meta.segments;
+          for (let i = 0; i < meta.segments; i++) current.ready.add(i);
+        } catch (e) {
+          fail(current, `伴唱分段資料載入失敗：${e.message}`);
+        }
       }
     },
     progress: () => (song && song.total ? { ready: song.ready.size, total: song.total } : null),
+    failed: () => Boolean(song?.failed),
     onLoaded: (listener) => loadedListeners.push(listener),
+    onFailed: (listener) => failedListeners.push(listener),
     sync(seconds, isPlaying) {
-      if (!song || !song.stride) return false;
+      if (!song || !song.stride || song.failed) return false;
       ensureLanes();
       for (const lane of lanes) if (lane.ctx.state === 'suspended') lane.ctx.resume();
       const index = segmentAt(seconds);

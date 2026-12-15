@@ -232,6 +232,10 @@ void MainWindow::registerMethods() {
     karaoke_->drop(std::wstring(params.GetNamedString(L"id")));
     return JsonObject();
   });
+  bridge_->on(L"karaoke.fail", [this](const JsonObject& params) {
+    karaoke_->fail(std::wstring(params.GetNamedString(L"id")), std::wstring(params.GetNamedString(L"message")));
+    return JsonObject();
+  });
   bridge_->onAsync(L"account.state", [this](const JsonObject& params, Bridge::Respond respond, Bridge::Fail) {
     accounts_->signedIn(std::wstring(params.GetNamedString(L"site")), [respond](bool signedIn) {
       JsonObject result;

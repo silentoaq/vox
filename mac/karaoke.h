@@ -27,6 +27,7 @@ public:
   static NSString* stemsDir();
   void prepare(NSString* id, double fromSeconds, bool urgent, NSString* cookies);
   void drop(NSString* id);
+  void fail(NSString* id, NSString* message);
 
 private:
   struct Job {
@@ -45,6 +46,7 @@ private:
 
   void startNext();
   void cancel(NSString* reason);
+  bool stopping();
   void run(Job job);
   bool ensureYtDlp(NSString* path, NSString* id);
   void post(KaraokeStatus status);

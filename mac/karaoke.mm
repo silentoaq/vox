@@ -3,7 +3,6 @@
 #include <fcntl.h>
 #include <signal.h>
 #include <spawn.h>
-#include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -25,7 +24,6 @@ NSString* const kYtDlpUrl = @"https://github.com/yt-dlp/yt-dlp/releases/latest/d
 NSString* const kModelFile = @"demucs-hdemucs_mmi-10s.onnx";
 constexpr int kSeparateThreads = 1;
 constexpr int kUrgentThreads = 4;
-constexpr int kBackgroundNice = 10;
 
 bool exists(NSString* path) { return [NSFileManager.defaultManager fileExistsAtPath:path]; }
 
@@ -73,7 +71,6 @@ Child spawn(NSArray<NSString*>* argv, int input, int data) {
     close(pipeEnds[0]);
     return {};
   }
-  setpriority(PRIO_PROCESS, pid, kBackgroundNice);
   return {pid, pipeEnds[0]};
 }
 
@@ -123,12 +120,18 @@ NSString* Karaoke::stemsDir() {
   return dir;
 }
 
+bool Karaoke::stopping() {
+  std::lock_guard lock(state_->lock);
+  return state_->cancelled;
+}
+
 void Karaoke::prepare(NSString* id, double fromSeconds, bool urgent, NSString* cookies) {
-  if (running_ && [running_->id isEqualToString:id]) return;
+  const bool live = running_ && !stopping();
+  if (live && [running_->id isEqualToString:id]) return;
   std::erase_if(queue_, [&](const Job& job) { return [job.id isEqualToString:id] || (!urgent && !job.urgent); });
   if (urgent) queue_.push_front({id, fromSeconds, cookies, true});
   else queue_.push_back({id, fromSeconds, cookies, false});
-  if (urgent && running_) {
+  if (urgent && live) {
     queue_.push_back({running_->id, 0, running_->cookies, false});
     cancel(@"讓給優先的歌");
     return;
@@ -139,6 +142,11 @@ void Karaoke::prepare(NSString* id, double fromSeconds, bool urgent, NSString* c
 void Karaoke::drop(NSString* id) {
   std::erase_if(queue_, [&](const Job& job) { return [job.id isEqualToString:id]; });
   if (running_ && [running_->id isEqualToString:id]) cancel(@"取消分離");
+}
+
+void Karaoke::fail(NSString* id, NSString* message) {
+  NSLog(@"伴唱失敗：%@，%@", id, message);
+  drop(id);
 }
 
 void Karaoke::startNext() {
@@ -164,6 +172,7 @@ void Karaoke::post(KaraokeStatus status) {
 }
 
 void Karaoke::finish(const KaraokeStatus& status) {
+  if ([status.state isEqualToString:@"error"]) NSLog(@"伴唱失敗：%@，%@", status.id, status.message);
   report_(status);
   const bool terminal = [status.state isEqualToString:@"complete"] || [status.state isEqualToString:@"error"] ||
                         [status.state isEqualToString:@"stopped"];
@@ -192,6 +201,7 @@ bool Karaoke::ensureYtDlp(NSString* path, NSString* id) {
 }
 
 void Karaoke::run(Job job) {
+  NSDate* started = [NSDate date];
   NSString* dir = [stemsDir() stringByAppendingPathComponent:job.id];
   [NSFileManager.defaultManager createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
   if (exists([dir stringByAppendingPathComponent:@"segments.json"])) {
@@ -265,12 +275,14 @@ void Karaoke::run(Job job) {
   close(input);
   std::string tail;
   bool done = false;
+  bool first = true;
   int code = 1;
   if (child.pid) {
     {
       std::lock_guard lock(state->lock);
       state->process = child.pid;
     }
+    NSLog(@"伴唱開始分離 %@", job.id);
     code = drain(
       child,
       [&](const std::string& line) {
@@ -279,6 +291,8 @@ void Karaoke::run(Job job) {
           separating = true;
           post({job.id, @"separating", -1, a, b, c});
         } else if (sscanf(line.c_str(), "ready %d", &a) == 1) {
+          if (first) NSLog(@"伴唱 %@ 第一段好了，花了 %d 秒", job.id, int(-started.timeIntervalSinceNow));
+          first = false;
           post({job.id, @"segment", a});
         } else if (line == "done") {
           done = true;
@@ -302,5 +316,5 @@ void Karaoke::run(Job job) {
   else if (cancelled) post({job.id, @"stopped", -1, 0, 0, 0, reason});
   else if (!child.pid) post({job.id, @"error", -1, 0, 0, 0, @"無法啟動分離程式"});
   else if (download.pid && downloadCode != 0) post({job.id, @"error", -1, 0, 0, 0, [@"下載音訊失敗：" stringByAppendingString:ns(downloadTail)]});
-  else post({job.id, @"stopped", -1, 0, 0, 0, ns(tail)});
+  else post({job.id, @"error", -1, 0, 0, 0, [@"分離失敗：" stringByAppendingString:ns(tail)]});
 }

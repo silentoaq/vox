@@ -29,6 +29,7 @@ public:
   static std::wstring stemsDir();
   void prepare(const std::wstring& id, double fromSeconds, bool urgent, std::string cookies);
   void drop(const std::wstring& id);
+  void fail(const std::wstring& id, const std::wstring& message);
   void finish(LPARAM status);
 
 private:
@@ -41,6 +42,7 @@ private:
 
   void startNext();
   void cancel(const wchar_t* reason);
+  bool stopping();
   void run(Job job);
   bool ensureYtDlp(const std::wstring& dir, const std::wstring& id);
   void post(KaraokeStatus status);

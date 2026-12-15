@@ -612,10 +612,14 @@ function notePhase(id, status) {
   if (karaokePhase.get(id)?.name !== name) karaokePhase.set(id, { name, since: performance.now() });
 }
 
+function karaokeFailed() {
+  return karaokeStatus.get(current.id)?.state === 'error' || karaoke.failed();
+}
+
 function karaokeLoading() {
   if (!karaokeOn || !current || current.source !== 'ytm' || embedMuted) return null;
+  if (karaokeFailed()) return null;
   const status = karaokeStatus.get(current.id);
-  if (status?.state === 'error') return null;
   const name = phaseOf(status);
   const phase = KARAOKE_PHASES[name];
   const elapsed = (performance.now() - (karaokePhase.get(current.id)?.since ?? performance.now())) / 1000;
@@ -638,8 +642,7 @@ function syncKaraokeTicker() {
 function karaokeNote() {
   if (!karaokeOn || !current) return null;
   if (current.source !== 'ytm') return t('karaoke.unsupported', { source: sourceOf(current.source).name });
-  const status = karaokeStatus.get(current.id);
-  if (status?.state === 'error') return t('karaoke.failed');
+  if (karaokeFailed()) return t('karaoke.failed');
   const loading = karaokeLoading();
   return loading ? t('karaoke.preparing', { step: loading.step }) : null;
 }
@@ -662,7 +665,7 @@ function renderKaraoke() {
 
 function checkHold() {
   if (!holding || !current) return;
-  const failed = karaokeStatus.get(current.id)?.state === 'error';
+  const failed = karaokeFailed();
   if (failed || karaoke.sync(playback.time(), false)) {
     holding = false;
     setEmbedMuted(!failed);
@@ -1886,6 +1889,12 @@ on('karaoke', async (status) => {
   frame();
 });
 karaoke.onLoaded(checkHold);
+karaoke.onFailed((id, message) => {
+  console.error('伴唱失敗', message);
+  call('karaoke.fail', { id, message });
+  checkHold();
+  renderNowPlaying();
+});
 
 on('desktopLyricsState', (state) => {
   if (state.error) toast(state.error);
