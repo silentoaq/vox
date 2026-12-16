@@ -21,6 +21,7 @@ add_executable(${APP_ID} WIN32
   src/lyricsView.cpp
   src/lyricsOutput.cpp
   src/text.cpp
+  src/unelevate.cpp
   src/vox.rc
 )
 
@@ -28,7 +29,7 @@ target_include_directories(${APP_ID} PRIVATE "${WEBVIEW2_DIR}/include" "${GENERA
 set_target_properties(${APP_ID} PROPERTIES OUTPUT_NAME "${APP_NAME}")
 target_link_libraries(${APP_ID} PRIVATE
   "${WEBVIEW2_DIR}/x64/WebView2LoaderStatic.lib"
-  winhttp windowsapp shell32 shlwapi advapi32 version dwmapi d2d1 dwrite bcrypt crypt32 dcomp
+  winhttp windowsapp shell32 shlwapi advapi32 userenv version dwmapi d2d1 dwrite bcrypt crypt32 dcomp
 )
 target_compile_definitions(${APP_ID} PRIVATE
   APP_NAME=L"${APP_NAME}"

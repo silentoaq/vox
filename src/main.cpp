@@ -11,6 +11,8 @@
 #include "link.h"
 #include "log.h"
 #include "mainWindow.h"
+#include "text.h"
+#include "unelevate.h"
 #include "updater.h"
 #include "version.h"
 
@@ -70,6 +72,19 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
   LocalFree(argv);
   if (isOpenLink(arg)) arg.clear();
   writeLog(L"開啟 " VOX_VERSION_STRING L" " + exeDir() + (arg.empty() ? L"" : L"，連結 " + arg));
+
+  try {
+    if (reopenUnelevated(show)) {
+      writeLog(L"這個 Vox 的權限比桌面高，改用桌面的權限重開");
+      return 0;
+    }
+  } catch (const winrt::hresult_error& e) {
+    const std::wstring message =
+      tr(Text::StartFailed, {APP_NAME, tr(Text::StepReopenUnelevated), hexText(static_cast<unsigned long>(e.code().value))});
+    writeLog(message);
+    MessageBoxW(nullptr, message.c_str(), APP_NAME, MB_ICONERROR);
+    return 1;
+  }
 
   HANDLE mutex = CreateMutexW(nullptr, TRUE, kInstanceMutex);
   if (GetLastError() == ERROR_ALREADY_EXISTS) {

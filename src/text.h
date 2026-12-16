@@ -9,6 +9,7 @@
   X(StartFailedReason, L"{0} 開不起來：{1}", L"{0} 无法启动：{1}", L"{0} couldn't start: {1}") \
   X(StepReadPlayerScript, L"讀不到嵌入播放器的腳本", L"读不到嵌入播放器的脚本", L"the embedded player script is missing") \
   X(StepParseEffects, L"effectsGraph.js 格式不對", L"effectsGraph.js 格式不对", L"effectsGraph.js is malformed") \
+  X(StepReopenUnelevated, L"改用一般權限重開失敗", L"改用普通权限重新打开失败", L"couldn't reopen without administrator rights") \
   X(StepStartWebView, L"WebView2 啟動失敗", L"WebView2 启动失败", L"WebView2 failed to start") \
   X(StepCreateWebView, L"WebView2 視窗建立失敗", L"WebView2 窗口创建失败", L"the WebView2 window couldn't be created") \
   X(StepInjectScript, L"嵌入播放器的腳本注入失敗", L"嵌入播放器的脚本注入失败", L"the embedded player script couldn't be injected") \
