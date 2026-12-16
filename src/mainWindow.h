@@ -27,8 +27,10 @@ enum class CopyKind : ULONG_PTR { Link = 1, Activate = 2 };
 class MainWindow {
 public:
   explicit MainWindow(HINSTANCE instance);
+  ~MainWindow();
   void show(int command);
   void openLink(const std::wstring& link);
+  HANDLE releaseBrowserProcess();
 
 private:
   static LRESULT CALLBACK proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam);
@@ -47,6 +49,7 @@ private:
   Bridge::JsonObject windowState() const;
 
   HWND hwnd_ = nullptr;
+  HANDLE browserProcess_ = nullptr;
   Microsoft::WRL::ComPtr<ICoreWebView2Controller> controller_;
   Microsoft::WRL::ComPtr<ICoreWebView2> webview_;
   std::unique_ptr<Accounts> accounts_;

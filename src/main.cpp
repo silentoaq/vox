@@ -16,22 +16,14 @@
 
 namespace {
 
-HWND findRunningWindow() {
-  for (int attempt = 0; attempt < 100; ++attempt) {
-    if (HWND hwnd = FindWindowW(kWindowClass, nullptr)) return hwnd;
-    Sleep(100);
-  }
-  return nullptr;
+void reportStuck(const wchar_t* reason, const std::wstring& arg) {
+  writeLog(reason);
+  if (arg.empty()) promptReinstall(Text::InstanceStuck);
 }
 
-void forwardToRunning(const std::wstring& arg) {
-  HWND hwnd = findRunningWindow();
-  const wchar_t* stuck = !hwnd                   ? L"另一個 Vox 握著單一實例鎖，但找不到它的視窗"
-                         : IsHungAppWindow(hwnd) ? L"另一個 Vox 的視窗沒有回應"
-                                                 : nullptr;
-  if (stuck) {
-    writeLog(stuck);
-    if (arg.empty()) promptReinstall(Text::InstanceStuck);
+void forwardTo(HWND hwnd, const std::wstring& arg) {
+  if (IsHungAppWindow(hwnd)) {
+    reportStuck(L"另一個 Vox 的視窗沒有回應", arg);
     return;
   }
   COPYDATASTRUCT data{};
@@ -51,6 +43,22 @@ void forwardToRunning(const std::wstring& arg) {
   writeLog(L"轉好了，花了 " + std::to_wstring(GetTickCount64() - started) + L" 毫秒");
 }
 
+bool takeOver(HANDLE mutex, const std::wstring& arg) {
+  for (int attempt = 0; attempt < 100; ++attempt) {
+    if (HWND hwnd = FindWindowW(kWindowClass, nullptr)) {
+      forwardTo(hwnd, arg);
+      return false;
+    }
+    const DWORD waited = WaitForSingleObject(mutex, 100);
+    if (waited == WAIT_OBJECT_0 || waited == WAIT_ABANDONED) {
+      writeLog(L"另一個 Vox 關好了，由這個接手");
+      return true;
+    }
+  }
+  reportStuck(L"另一個 Vox 握著單一實例鎖，但找不到它的視窗", arg);
+  return false;
+}
+
 }
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
@@ -63,11 +71,10 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
   if (isOpenLink(arg)) arg.clear();
   writeLog(L"開啟 " VOX_VERSION_STRING L" " + exeDir() + (arg.empty() ? L"" : L"，連結 " + arg));
 
-  HANDLE mutex = CreateMutexW(nullptr, FALSE, kInstanceMutex);
+  HANDLE mutex = CreateMutexW(nullptr, TRUE, kInstanceMutex);
   if (GetLastError() == ERROR_ALREADY_EXISTS) {
     writeLog(L"另一個 Vox 握著單一實例鎖");
-    forwardToRunning(arg);
-    return 0;
+    if (!takeOver(mutex, arg)) return 0;
   }
 
   SetCurrentProcessExplicitAppUserModelID(kAppUserModelId);
@@ -79,6 +86,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
     if (arg.empty() && launchStagedUpdate()) return 0;
   }
 
+  HANDLE browser = nullptr;
   {
     MainWindow window(instance);
     if (!arg.empty()) window.openLink(arg);
@@ -90,9 +98,17 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
       DispatchMessageW(&msg);
     }
     writeLog(L"主視窗關了");
+    browser = window.releaseBrowserProcess();
+  }
+  if (browser) {
+    const ULONGLONG started = GetTickCount64();
+    WaitForSingleObject(browser, INFINITE);
+    CloseHandle(browser);
+    writeLog(L"WebView2 結束了，等了 " + std::to_wstring(GetTickCount64() - started) + L" 毫秒");
   }
   writeLog(L"收尾完成");
   if (dir) installStagedUpdate();
+  ReleaseMutex(mutex);
   CloseHandle(mutex);
   return 0;
 }

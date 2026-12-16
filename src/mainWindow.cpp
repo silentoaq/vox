@@ -311,6 +311,13 @@ void MainWindow::registerMethods() {
   });
 }
 
+MainWindow::~MainWindow() {
+  if (controller_) controller_->Close();
+  if (browserProcess_) CloseHandle(browserProcess_);
+}
+
+HANDLE MainWindow::releaseBrowserProcess() { return std::exchange(browserProcess_, nullptr); }
+
 bool MainWindow::runOnUi(std::function<void()> task) {
   auto owned = std::make_unique<std::function<void()>>(std::move(task));
   if (!PostMessageW(hwnd_, WM_APP_RUN, 0, reinterpret_cast<LPARAM>(owned.get()))) return false;
@@ -394,6 +401,8 @@ void MainWindow::createWebView() {
                      UINT32 browserProcess = 0;
                      webview_->get_BrowserProcessId(&browserProcess);
                      audioLabel_.follow(browserProcess);
+                     browserProcess_ = OpenProcess(SYNCHRONIZE, FALSE, browserProcess);
+                     if (!browserProcess_) writeLog(L"拿不到 WebView2 的程序，錯誤碼 " + std::to_wstring(GetLastError()));
 
                      ComPtr<ICoreWebView2_2> webview2;
                      webview_.As(&webview2);
