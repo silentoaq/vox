@@ -143,6 +143,7 @@ int separateSong(const Path& model, const Path& savePath, const Path& outDir, in
   };
   for (int index : order) separateAt(index);
   decodeUntil(INT_MAX);
+  if (samples == 0) throw std::runtime_error("no audio decoded");
   const int segments = (samples + stride - 1) / stride;
   for (int index = 0; index < segments; ++index)
     if (index >= int(written.size()) || !written[index]) separateAt(index);

@@ -77,12 +77,11 @@ add_executable(${APP_ID}-separate
   separate/demucs.cpp
   separate/spectrogram.cpp
   separate/audioReader.cpp
-  separate/incoming.cpp
   separate/separate.rc
 )
 target_include_directories(${APP_ID}-separate PRIVATE "${ORT_DIR}/build/native/include" "${CMAKE_SOURCE_DIR}/deps/pocketfft"
                                                        "${GENERATED_DIR}")
-target_link_libraries(${APP_ID}-separate PRIVATE "${ORT_NATIVE}/onnxruntime.lib" mfplat mfreadwrite mfuuid opusenc)
+target_link_libraries(${APP_ID}-separate PRIVATE "${ORT_NATIVE}/onnxruntime.lib" mfplat mfuuid wmcodecdspuuid opusenc)
 target_compile_definitions(${APP_ID}-separate PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
 target_compile_options(${APP_ID}-separate PRIVATE /utf-8 /W4 /permissive- /EHsc)
 add_custom_command(TARGET ${APP_ID}-separate POST_BUILD

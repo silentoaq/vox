@@ -185,9 +185,10 @@ export function createKaraoke() {
       } else if (status.state === 'complete') {
         const current = song;
         try {
-          const res = await fetch(`${stems}/${current.id}/segments.json`);
+          const res = await fetch(`${stems}/${current.id}/segments.json`, { cache: 'no-store' });
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           const meta = await res.json();
+          if (!meta.segments) throw new Error('沒有任何分段');
           current.stride = meta.stride;
           current.total = meta.segments;
           for (let i = 0; i < meta.segments; i++) current.ready.add(i);

@@ -30,6 +30,11 @@ std::wstring toolsDir() {
 
 std::wstring modelPath() { return exeDir() + L"\\models\\" + kModelFile; }
 
+bool separated(const std::wstring& dir) {
+  const auto meta = readUtf8File(dir + L"\\segments.json");
+  return meta && !meta->starts_with(L"{\"segments\":0,");
+}
+
 std::wstring wide(const std::string& text) {
   int n = MultiByteToWideChar(CP_UTF8, 0, text.data(), int(text.size()), nullptr, 0);
   std::wstring out(n, L'\0');
@@ -183,7 +188,7 @@ void Karaoke::run(Job job) {
   const ULONGLONG started = GetTickCount64();
   const std::wstring dir = stemsDir() + L"\\" + job.id;
   std::filesystem::create_directories(dir);
-  if (exists(dir + L"\\segments.json")) {
+  if (separated(dir)) {
     post({job.id, L"complete"});
     return;
   }
