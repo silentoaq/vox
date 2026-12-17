@@ -1,6 +1,5 @@
 ﻿param(
   [Parameter(Mandatory)] [string] $Version,
-  [Parameter(Mandatory)] [string] $UpdateUrl,
   [Parameter(Mandatory)] [string] $Setup,
   [Parameter(Mandatory)] [string] $Work
 )
@@ -13,7 +12,7 @@ if (-not (Test-Path $makensis)) { throw "少了 $makensis，先跑 scripts\deps.
 $parts = @($Version.Split('.'))
 $versionNumbers = (@($parts) + @('0') * (4 - $parts.Count)) -join '.'
 
-cmake -S $root -B $build -DVOX_DEVTOOLS=OFF "-DVOX_UPDATE_URL=$UpdateUrl" "-DVOX_VERSION=$Version"
+cmake -S $root -B $build -DVOX_DEVTOOLS=OFF "-DVOX_VERSION=$Version"
 if ($LASTEXITCODE -ne 0) { throw '設定建置失敗' }
 cmake --build $build --config Release --target vox vox-separate vox-launcher
 if ($LASTEXITCODE -ne 0) { throw '建置失敗' }

@@ -156,15 +156,21 @@ python scripts\halfWeights.py core.onnx deps\models\demucs-hdemucs_mmi-10s.onnx
 
 ### 發版
 
-更新檔有簽章，Vox 只接受用對應私鑰簽過的版本。私鑰不放在這個 repo 裡。
+更新檔有簽章，Vox 只接受用對應私鑰簽過的版本。私鑰不放在這個 repo 裡，存在 GitHub Actions 的密鑰。
 
-```
-powershell -File scripts\release.ps1 -Key <私鑰檔> -Bucket <R2 bucket>
-```
+推上 `main` 時，GitHub Actions 的 `build` 流程會建 Windows 安裝檔和 Mac 版。發版是從 `main` 手動執行 `build`：建好之後把安裝程式和 `Vox.zip` 的雜湊寫進 `update.json`、`mac.json` 並簽章，傳到 Cloudflare R2，打標籤、建 GitHub Release，再清掉 R2 上兩天前留下、已經沒在用的檔案。從其他分支執行只建置、不發版。
 
-這會建置、用 NSIS 打包成 `VoxSetup.exe`、把安裝程式的雜湊寫進 `update.json` 並簽章；Mac 版交給 GitHub Actions 建置，腳本等它建好、把 `Vox.zip` 的雜湊寫進 `mac.json` 並簽章，所以發版前要先把目前的分支推上 GitHub。接著用 `wrangler` 傳到 Cloudflare R2，最後打標籤、建 GitHub Release。不加 `-Bucket` 就只產生上傳資料夾，裡面的 `latest\` 和 `files\` 照原樣放到任何靜態主機都可以。只要 Windows 安裝檔、不發版，用 `scripts\package.ps1 -Version <版本> -UpdateUrl <更新網址> -Setup <輸出的安裝檔> -Work <暫存資料夾>`。
+發版用到這些 Actions 密鑰：
 
-版本號是發版當天的日期，像 `2026.11.16`，同一天再發一次就是 `2026.11.16.1`，腳本照 git 標籤自己算。更新網址改 `CMakeLists.txt` 的 `VOX_UPDATE_URL`。
+| 密鑰 | 內容 |
+|---|---|
+| `UPDATE_KEY` | 更新簽章的私鑰，base64 |
+| `R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY` | 能讀寫 `vox-releases` 桶的 R2 金鑰 |
+| `R2_ENDPOINT` | R2 的 S3 端點 |
+
+只要 Windows 安裝檔、不發版，用 `scripts\package.ps1 -Version <版本> -Setup <輸出的安裝檔> -Work <暫存資料夾>`。
+
+版本號是發版當天的台北日期，像 `2026.11.16`，同一天再發一次就是 `2026.11.16.1`，照 git 標籤自己算。更新網址改 `CMakeLists.txt` 的 `VOX_UPDATE_URL`。
 
 ### 下載頁
 
