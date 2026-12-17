@@ -42,7 +42,7 @@ Vox 是用 C++ 寫的小程式，畫面交給系統內建的網頁元件，Windo
 
 不登入也能點歌、唱歌。右上角的帳號按鈕可以登入 YouTube 或 Spotify：
 
-- **YouTube**：可以用帳號裡的歌單；有 Premium 就不會播廣告。
+- **YouTube**：可以用帳號裡的歌單，在 YouTube 上能播的影片都會帶進來，包括短片；有 Premium 就不會播廣告。
 - **Spotify**：沒登入只能試聽 30 秒，登入後可以聽完整首歌、用帳號裡的歌單。
 
 登入是在 Vox 開的視窗裡直接連到 Google 或 Spotify，登入資料只存在這台電腦。Vox 不會把登入資料或聽歌紀錄傳給作者，它連到 `vox.lichitdev.com` 只為了下載更新。

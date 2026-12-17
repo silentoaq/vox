@@ -22,6 +22,7 @@ const PLAYLIST_BROWSE_PREFIX = 'VL';
 const SONG_VIDEO_TYPE = 'MUSIC_VIDEO_TYPE_ATV';
 const UPLOAD_VIDEO_TYPE = 'MUSIC_VIDEO_TYPE_UGC';
 const EPISODE_VIDEO_TYPE = 'MUSIC_VIDEO_TYPE_PODCAST_EPISODE';
+const VIDEO_LOCKUP = 'LOCKUP_CONTENT_TYPE_VIDEO';
 const CLOCK = /^\d+:\d{2}(:\d{2})?$/;
 const NOT_ORIGINAL = /伴奏|翻唱|instrumental|karaoke|\bcover\b/i;
 const LYRICS_PAGE = 'MUSIC_PAGE_TYPE_TRACK_LYRICS';
@@ -187,7 +188,7 @@ async function radio({ id }) {
     .filter((track) => !NOT_ORIGINAL.test(track.title));
 }
 
-const continued = (token) => innertube('browse', { continuation: token }, WEB_CLIENT);
+const continued = (token, client) => innertube('browse', { continuation: token }, client);
 
 async function playlists() {
   let res = await innertube('browse', { browseId: LIBRARY_PLAYLISTS }, WEB_CLIENT);
@@ -205,7 +206,7 @@ async function playlists() {
     }
     const token = first(res, 'continuationCommand')?.token;
     if (!token) return lists;
-    res = await continued(token);
+    res = await continued(token, WEB_CLIENT);
   }
 }
 
@@ -218,12 +219,11 @@ function playlistItemTrack(item) {
     title: columnText(columns[0]),
     artist: columnText(columns[1]),
     album: columns[2] ? columnText(columns[2]) : '',
-    duration: seconds(runsText(item.fixedColumns?.[0]?.musicResponsiveListItemFixedColumnRenderer?.text)),
     thumb: first(item.thumbnail ?? {}, 'thumbnails')?.at(-1)?.url ?? ''
   };
 }
 
-async function playlistTracks(browseId) {
+async function musicPlaylistTracks(browseId) {
   const shelf = first(await innertube('browse', { browseId }, WEB_CLIENT), 'musicPlaylistShelfRenderer');
   if (!shelf) throw new Error(`YouTube Music 歌單 ${browseId} 沒有歌曲清單`);
   let items = shelf.contents ?? [];
@@ -235,8 +235,65 @@ async function playlistTracks(browseId) {
     }
     const token = items.at(-1)?.continuationItemRenderer?.continuationEndpoint?.continuationCommand?.token;
     if (!token) return tracks;
-    items = first(await continued(token), 'continuationItems') ?? [];
+    items = first(await continued(token, WEB_CLIENT), 'continuationItems') ?? [];
   }
+}
+
+function lockupTrack(lockup) {
+  const metadata = lockup.metadata.lockupMetadataViewModel;
+  const badges = [...walk(lockup.contentImage, 'thumbnailBadgeViewModel')].map((badge) => badge.text);
+  return {
+    source: 'ytm',
+    kind: 'video',
+    id: lockup.contentId,
+    title: metadata.title.content,
+    artist: first(metadata.metadata ?? {}, 'metadataParts')?.[0]?.text?.content ?? '',
+    album: '',
+    duration: seconds(badges.find((text) => CLOCK.test(text))),
+    thumb: lockup.contentImage.thumbnailViewModel.image.sources.at(-1).url
+  };
+}
+
+function ownedVideoTrack(video) {
+  return {
+    source: 'ytm',
+    kind: 'video',
+    id: video.videoId,
+    title: runsText(video.title),
+    artist: runsText(video.shortBylineText),
+    album: '',
+    duration: Number(video.lengthSeconds ?? 0),
+    thumb: video.thumbnail.thumbnails.at(-1).url
+  };
+}
+
+function videoEntryTrack(entry) {
+  if (entry.lockupViewModel?.contentType === VIDEO_LOCKUP) return lockupTrack(entry.lockupViewModel);
+  if (entry.playlistVideoRenderer?.isPlayable) return ownedVideoTrack(entry.playlistVideoRenderer);
+  return null;
+}
+
+async function videoPlaylistTracks(browseId) {
+  const section = first(await innertube('browse', { browseId }, VIDEO_CLIENT), 'itemSectionRenderer');
+  if (!section) throw new Error(`YouTube 播放清單 ${browseId} 沒有影片清單`);
+  let items = (first(section, 'playlistVideoListRenderer') ?? section).contents ?? [];
+  const tracks = [];
+  for (;;) {
+    for (const entry of items) {
+      const track = videoEntryTrack(entry);
+      if (track) tracks.push(track);
+    }
+    const last = items.at(-1);
+    const token = first(last?.continuationItemViewModel ?? last?.continuationItemRenderer ?? {}, 'token');
+    if (!token) return tracks;
+    items = first(await continued(token, VIDEO_CLIENT), 'continuationItems') ?? [];
+  }
+}
+
+async function playlistTracks(browseId) {
+  const [videos, songs] = await Promise.all([videoPlaylistTracks(browseId), musicPlaylistTracks(browseId)]);
+  const known = new Map(songs.map((song) => [song.id, song]));
+  return videos.map((video) => ({ ...video, ...known.get(video.id) }));
 }
 
 async function charts() {
