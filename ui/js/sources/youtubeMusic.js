@@ -35,12 +35,12 @@ const SHORT_LINK_HOST = 'youtu.be';
 const LINK_PATH = /^\/(?:shorts|live|embed)\/([^/]+)/;
 const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
 
-function innertube(path, body, client, host = MUSIC_HOST) {
+function innertube(path, body, client, { host = MUSIC_HOST, anonymous = client === TIMED_CLIENT } = {}) {
   return fetchJson(`https://${host}/youtubei/v1/${path}?prettyPrint=false`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ ...body, context: { client: client === TIMED_CLIENT ? client : { ...client, hl: language.id() } } }),
-    anonymous: client === TIMED_CLIENT
+    anonymous
   });
 }
 
@@ -95,7 +95,7 @@ function resultTrack(id, videoType, title, detail, thumbnail) {
 }
 
 async function searchTop(query) {
-  const res = await innertube('search', { query }, WEB_CLIENT);
+  const res = await innertube('search', { query }, WEB_CLIENT, { anonymous: true });
   const tracks = [];
   for (const card of walk(res, 'musicCardShelfRenderer')) {
     const endpoint = card.title?.runs?.[0]?.navigationEndpoint;
@@ -114,7 +114,7 @@ async function searchTop(query) {
 }
 
 async function searchVideos(query) {
-  const res = await innertube('search', { query, params: VIDEO_SEARCH_PARAMS }, VIDEO_CLIENT, VIDEO_HOST);
+  const res = await innertube('search', { query, params: VIDEO_SEARCH_PARAMS }, VIDEO_CLIENT, { host: VIDEO_HOST, anonymous: true });
   const tracks = [];
   for (const item of walk(res, 'videoRenderer')) {
     const clock = item.lengthText?.simpleText;
@@ -134,7 +134,7 @@ async function searchVideos(query) {
 }
 
 async function searchKind(query, kind) {
-  const res = await innertube('search', { query, params: SEARCH_PARAMS[kind] }, WEB_CLIENT);
+  const res = await innertube('search', { query, params: SEARCH_PARAMS[kind] }, WEB_CLIENT, { anonymous: true });
   const tracks = [];
   for (const item of walk(res, 'musicResponsiveListItemRenderer')) {
     const id = item.playlistItemData?.videoId ?? first(item, 'videoId');
