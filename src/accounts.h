@@ -54,5 +54,4 @@ private:
   HWND loginWindow_ = nullptr;
   Microsoft::WRL::ComPtr<ICoreWebView2Controller> loginController_;
   const Site* loginSite_ = nullptr;
-  std::wstring staleSession_;
 };

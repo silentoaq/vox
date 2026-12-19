@@ -119,41 +119,38 @@ void Accounts::login(NSString* id) {
     return;
   }
   loginSite_ = &site;
-  sessionOf(site, [this](NSString* stale) {
-    staleSession_ = stale;
-    const NSRect frame = owner_.frame;
-    const NSRect rect = NSMakeRect(NSMidX(frame) - kLoginWidth / 2, NSMidY(frame) - kLoginHeight / 2, kLoginWidth, kLoginHeight);
-    loginWindow_ = [[NSWindow alloc] initWithContentRect:rect
-                                               styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable
-                                                 backing:NSBackingStoreBuffered
-                                                   defer:NO];
-    loginWindow_.releasedWhenClosed = NO;
-    loginWindow_.title = ns(tr(Text::LoginTitle, {toWide(loginSite_->name)}));
-    loginWindow_.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
-    loginDelegate_ = [[LoginWindowDelegate alloc] init];
-    loginDelegate_.accounts = this;
-    loginWindow_.delegate = loginDelegate_;
-    WKWebViewConfiguration* config = [[WKWebViewConfiguration alloc] init];
-    config.websiteDataStore = store_;
-    config.applicationNameForUserAgent = kSafariName;
-    loginView_ = [[WKWebView alloc] initWithFrame:loginWindow_.contentView.bounds configuration:config];
-    loginView_.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-    [loginWindow_.contentView addSubview:loginView_];
-    [loginView_ loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:loginSite_->loginUrl]]];
-    [loginWindow_ makeKeyAndOrderFront:nil];
-    pollTimer_ = [NSTimer scheduledTimerWithTimeInterval:kPollSeconds
-                                                 repeats:YES
-                                                   block:^(NSTimer*) {
-                                                     poll();
-                                                   }];
-  });
+  const NSRect frame = owner_.frame;
+  const NSRect rect = NSMakeRect(NSMidX(frame) - kLoginWidth / 2, NSMidY(frame) - kLoginHeight / 2, kLoginWidth, kLoginHeight);
+  loginWindow_ = [[NSWindow alloc] initWithContentRect:rect
+                                             styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable
+                                               backing:NSBackingStoreBuffered
+                                                 defer:NO];
+  loginWindow_.releasedWhenClosed = NO;
+  loginWindow_.title = ns(tr(Text::LoginTitle, {toWide(loginSite_->name)}));
+  loginWindow_.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
+  loginDelegate_ = [[LoginWindowDelegate alloc] init];
+  loginDelegate_.accounts = this;
+  loginWindow_.delegate = loginDelegate_;
+  WKWebViewConfiguration* config = [[WKWebViewConfiguration alloc] init];
+  config.websiteDataStore = store_;
+  config.applicationNameForUserAgent = kSafariName;
+  loginView_ = [[WKWebView alloc] initWithFrame:loginWindow_.contentView.bounds configuration:config];
+  loginView_.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+  [loginWindow_.contentView addSubview:loginView_];
+  [loginView_ loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:loginSite_->loginUrl]]];
+  [loginWindow_ makeKeyAndOrderFront:nil];
+  pollTimer_ = [NSTimer scheduledTimerWithTimeInterval:kPollSeconds
+                                               repeats:YES
+                                                 block:^(NSTimer*) {
+                                                   poll();
+                                                 }];
 }
 
 void Accounts::poll() {
   if (!loginView_ || ![loginView_.URL.absoluteString hasPrefix:loginSite_->home]) return;
   NSWindow* window = loginWindow_;
   sessionOf(*loginSite_, [this, window](NSString* value) {
-    if (window == loginWindow_ && value.length && ![value isEqualToString:staleSession_]) [window close];
+    if (window == loginWindow_ && value.length) [window close];
   });
 }
 

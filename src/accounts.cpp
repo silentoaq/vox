@@ -181,10 +181,7 @@ void Accounts::login(const std::wstring& id) {
     return;
   }
   loginSite_ = &site;
-  sessionOf(site, [this](std::wstring stale) {
-    staleSession_ = std::move(stale);
-    openLoginWindow();
-  });
+  openLoginWindow();
 }
 
 void Accounts::openLoginWindow() {
@@ -238,7 +235,7 @@ void Accounts::poll() {
   if (!home) return;
   HWND window = loginWindow_;
   sessionOf(*loginSite_, [this, window](std::wstring value) {
-    if (window == loginWindow_ && !value.empty() && value != staleSession_) DestroyWindow(window);
+    if (window == loginWindow_ && !value.empty()) DestroyWindow(window);
   });
 }
 

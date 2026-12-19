@@ -33,5 +33,4 @@ private:
   LoginWindowDelegate* loginDelegate_ = nil;
   NSTimer* pollTimer_ = nil;
   const Site* loginSite_ = nullptr;
-  NSString* staleSession_ = nil;
 };
