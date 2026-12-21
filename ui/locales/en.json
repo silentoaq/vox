@@ -105,7 +105,6 @@
   "stage.preview": "Previews can't sync lyrics. Sign in to {source} to play full songs with lyrics.",
   "stage.lyricsError": "Can't get lyrics right now",
   "error.removed": "This video was removed or is private",
-  "error.embedBlocked": "The uploader doesn't allow this song to play in other apps",
   "error.playback": "Can't play right now. Try again later.",
 
   "karaoke.skipWait": "Cancel separation",

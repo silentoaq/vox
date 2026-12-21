@@ -1,7 +1,7 @@
 import { sourceOf, sources } from './sources.js';
 
 const OUTPUT_FEATURES = '; microphone; speaker-selection';
-const EMBED_ORIGINS = ['https://www.youtube.com', 'https://open.spotify.com'];
+const EMBED_ORIGIN = 'https://open.spotify.com';
 
 function delegateOutputSelection() {
   const setAttribute = Element.prototype.setAttribute;
@@ -23,7 +23,7 @@ export function createPlayback(element, handlers) {
   };
   delegateOutputSelection();
   window.addEventListener('message', (e) => {
-    if (EMBED_ORIGINS.includes(e.origin) && e.data?.kind === 'app-outputs-failed') handlers.onOutputsFailed(e.data.message);
+    if (e.origin === EMBED_ORIGIN && e.data?.kind === 'app-outputs-failed') handlers.onOutputsFailed(e.data.message);
   });
   const ready = mount(sources[0]);
 

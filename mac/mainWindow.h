@@ -13,6 +13,7 @@
 #import "updater.h"
 
 @class WebViewHost;
+@class VideoHost;
 
 class MainWindow {
 public:
@@ -21,6 +22,8 @@ public:
   void openLink(NSString* link);
   void activate();
   void receive(WKScriptMessage* message);
+  void receiveVideo(WKScriptMessage* message);
+  void videoGone(NSString* message);
   void shownChanged();
 
 private:
@@ -36,6 +39,8 @@ private:
   NSWindow* window_ = nil;
   WKWebView* webView_ = nil;
   WebViewHost* host_ = nil;
+  WKWebView* videoView_ = nil;
+  VideoHost* videoHost_ = nil;
   std::unique_ptr<Server> server_;
   std::unique_ptr<Accounts> accounts_;
   std::unique_ptr<Bridge> bridge_;

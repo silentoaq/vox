@@ -17,7 +17,7 @@
 :root:lang(en) { --ui-font: "Segoe UI", "Microsoft JhengHei UI", "Microsoft JhengHei", sans-serif; }
 
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); overflow: hidden; user-select: none;
+html, body { margin: 0; height: 100%; color: var(--text); overflow: hidden; user-select: none;
   font: 14px var(--ui-font); }
 button { font: inherit; color: inherit; }
 img { display: block; }
@@ -53,6 +53,10 @@ img { display: block; }
 .side-add:hover { background: var(--hover); color: var(--text); }
 .mini-slot { flex: none; height: 0; }
 .app:not([data-view=stage]):not([data-idle]) .mini-slot { height: calc((var(--side-width) - 24px) * 9 / 16 + 16px); }
+.app:not([data-view=stage]):not([data-idle]) .side { --mini-top: calc(100% - var(--me-height) - 8px - (var(--side-width) - 24px) * 9 / 16);
+  --mini-bottom: calc(100% - var(--me-height) - 8px);
+  clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, 12px var(--mini-top), calc(100% - 12px) var(--mini-top),
+    calc(100% - 12px) var(--mini-bottom), 12px var(--mini-bottom), 12px var(--mini-top)); }
 .me { flex: none; height: var(--me-height); display: flex; align-items: center; gap: 12px; padding: 0 20px; border: 0;
   border-top: 1px solid var(--line); background: none; text-align: left; cursor: pointer; }
 .me:hover { background: var(--hover); }
@@ -96,7 +100,7 @@ img { display: block; }
 .auto-card.on .switch { background: var(--accent); }
 .auto-card.on .switch::after { left: 23px; }
 
-.stage { position: relative; background: #000; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.stage { position: relative; overflow: hidden; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .stage-tools { position: absolute; top: 14px; right: 16px; z-index: 3; display: flex; gap: 8px; }
 .mini-open { display: none; }
 .app[data-idle]:not([data-view=stage]) .stage { display: none; }
@@ -119,7 +123,9 @@ img { display: block; }
 .mask-note { color: var(--sub); font-size: 13px; text-align: center; padding: 0 24px; opacity: .75; }
 .loading-mask .btn { height: 36px; padding: 0 18px; font-size: 14px; margin-top: 8px; }
 .screen { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; container-type: size; }
-.video { position: relative; isolation: isolate; width: min(100cqw, 100cqh * 16 / 9); aspect-ratio: 16 / 9; background: #000; }
+.video { position: relative; isolation: isolate; width: min(100cqw, 100cqh * 16 / 9); aspect-ratio: 16 / 9; background: #000;
+  box-shadow: 0 0 0 100vmax #000; }
+.video[data-active=ytm] { background: none; }
 .video iframe { display: block; width: 100%; height: 100%; border: 0; }
 .source { position: absolute; inset: 0; }
 .video:not([data-active=ytm]) .source[data-source=ytm], .video:not([data-active=spotify]) .source[data-source=spotify] { visibility: hidden; }

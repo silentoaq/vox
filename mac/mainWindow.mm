@@ -15,6 +15,11 @@ constexpr CGFloat kStartWidth = 1360;
 constexpr CGFloat kStartHeight = 860;
 NSString* const kSafariName = @"Version/17.6 Safari/605.1.15";
 NSString* const kMessageName = @"vox";
+NSString* const kVideoMessageName = @"voxVideo";
+NSString* const kYouTubeHost = @"www.youtube.com";
+NSString* const kWatchUrl = @"https://www.youtube.com/watch?v=";
+NSString* const kVideoChannel = @"const videoChannel = { post: (message) => window.webkit.messageHandlers.voxVideo.postMessage(message), "
+                                @"listen: (handler) => { window.__voxVideo = handler; } };\n";
 
 NSString* pageOrigin() { return [NSString stringWithFormat:@"http://localhost:%d", kServerPort]; }
 
@@ -65,15 +70,20 @@ NSString* readScript(NSString* relative) {
   return text;
 }
 
-NSString* frameScript() {
+NSString* playerScript(NSString* body) {
   NSString* worklet = readScript(@"vox-pitch-worklet.js");
   NSString* graph = [@"\n" stringByAppendingString:readScript(@"js/effectsGraph.js")];
   if ([graph rangeOfString:@"\nexport "].location == NSNotFound) throw HostError(ns(tr(Text::StepParseEffects)));
   graph = [graph stringByReplacingOccurrencesOfString:@"\nexport " withString:@"\n"];
   NSData* quoted = [NSJSONSerialization dataWithJSONObject:worklet options:NSJSONWritingFragmentsAllowed error:nil];
-  return [NSString stringWithFormat:@"(() => {\nconst pitchWorkletUrl = URL.createObjectURL(new Blob([%@], { type: 'text/javascript' }));\n%@\n%@\n})();",
-                                    [[NSString alloc] initWithData:quoted encoding:NSUTF8StringEncoding], graph,
-                                    readScript(@"inject/embedFrame.js")];
+  return [NSString
+    stringWithFormat:@"(() => {\nconst pitchWorkletUrl = URL.createObjectURL(new Blob([%@], { type: 'text/javascript' }));\n%@\n%@\n%@\n})();",
+                     [[NSString alloc] initWithData:quoted encoding:NSUTF8StringEncoding], graph, readScript(@"inject/mediaGraph.js"), body];
+}
+
+bool isVideoId(NSString* video) {
+  static NSRegularExpression* pattern = [NSRegularExpression regularExpressionWithPattern:@"^[A-Za-z0-9_-]{11}$" options:0 error:nil];
+  return [pattern numberOfMatchesInString:video options:0 range:NSMakeRange(0, video.length)] == 1;
 }
 
 bool editItem(NSMenuItem* item) {
@@ -141,6 +151,35 @@ bool editItem(NSMenuItem* item) {
 
 - (void)windowDidChangeOcclusionState:(NSNotification*)notification {
   self.owner->shownChanged();
+}
+@end
+
+@interface VideoHost : NSObject <WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate>
+@property(nonatomic) MainWindow* owner;
+@end
+
+@implementation VideoHost
+- (void)userContentController:(WKUserContentController*)controller didReceiveScriptMessage:(WKScriptMessage*)message {
+  self.owner->receiveVideo(message);
+}
+
+- (WKWebView*)webView:(WKWebView*)webView
+  createWebViewWithConfiguration:(WKWebViewConfiguration*)configuration
+             forNavigationAction:(WKNavigationAction*)action
+                  windowFeatures:(WKWindowFeatures*)features {
+  return nil;
+}
+
+- (void)webViewWebContentProcessDidTerminate:(WKWebView*)webView {
+  self.owner->videoGone(@"YouTube 播放頁的程序結束了");
+}
+
+- (void)webView:(WKWebView*)webView didFailProvisionalNavigation:(WKNavigation*)navigation withError:(NSError*)error {
+  if (error.code != NSURLErrorCancelled) self.owner->videoGone([@"YouTube 播放頁載入失敗：" stringByAppendingString:error.localizedDescription]);
+}
+
+- (void)webView:(WKWebView*)webView didFailNavigation:(WKNavigation*)navigation withError:(NSError*)error {
+  if (error.code != NSURLErrorCancelled) self.owner->videoGone([@"YouTube 播放頁載入失敗：" stringByAppendingString:error.localizedDescription]);
 }
 @end
 
@@ -281,6 +320,28 @@ void MainWindow::registerMethods() {
       });
     });
   });
+  bridge_->on(@"video.place", [this](NSDictionary* params) -> id {
+    const CGFloat x = [field<NSNumber>(params, @"x") doubleValue];
+    const CGFloat y = [field<NSNumber>(params, @"y") doubleValue];
+    const CGFloat width = [field<NSNumber>(params, @"width") doubleValue];
+    const CGFloat height = [field<NSNumber>(params, @"height") doubleValue];
+    videoView_.frame = NSMakeRect(x, window_.contentView.bounds.size.height - y - height, width, height);
+    videoView_.hidden = ![field<NSNumber>(params, @"visible") boolValue];
+    return @{};
+  });
+  bridge_->on(@"video.open", [this](NSDictionary* params) -> id {
+    NSString* video = field<NSString>(params, @"id");
+    if (!isVideoId(video)) throw HostError([@"YouTube 影片編號格式不對：" stringByAppendingString:video]);
+    [videoView_ loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:[kWatchUrl stringByAppendingString:video]]]];
+    return @{};
+  });
+  bridge_->on(@"video.send", [this](NSDictionary* params) -> id {
+    NSData* json = [NSJSONSerialization dataWithJSONObject:field<NSDictionary>(params, @"message") options:0 error:nil];
+    [videoView_ evaluateJavaScript:[NSString stringWithFormat:@"window.__voxVideo(%@)", [[NSString alloc] initWithData:json
+                                                                                                             encoding:NSUTF8StringEncoding]]
+                 completionHandler:nil];
+    return @{};
+  });
   bridge_->on(@"karaoke.drop", [this](NSDictionary* params) -> id {
     karaoke_->drop(field<NSString>(params, @"id"));
     return @{};
@@ -376,6 +437,23 @@ void MainWindow::receive(WKScriptMessage* message) {
   }
 }
 
+void MainWindow::receiveVideo(WKScriptMessage* message) {
+  WKSecurityOrigin* origin = message.frameInfo.securityOrigin;
+  if (!message.frameInfo.isMainFrame || ![origin.protocol isEqualToString:@"https"] || ![origin.host isEqualToString:kYouTubeHost]) return;
+  if (![message.body isKindOfClass:NSDictionary.class]) {
+    NSLog(@"YouTube 播放頁傳來看不懂的訊息：不是物件");
+    return;
+  }
+  NSDictionary* body = message.body;
+  if ([body[@"kind"] isEqual:@"error"]) NSLog(@"YouTube 播放頁播不了 %@，錯誤 %@", body[@"id"], body[@"code"]);
+  bridge_->emit(@"video", body);
+}
+
+void MainWindow::videoGone(NSString* message) {
+  NSLog(@"%@", message);
+  bridge_->emit(@"video", @{@"kind" : @"gone", @"message" : message});
+}
+
 void MainWindow::show() { [window_ makeKeyAndOrderFront:nil]; }
 
 void MainWindow::activate() {
@@ -409,8 +487,10 @@ void MainWindow::fatal(NSString* message) {
 
 void MainWindow::createWebView() {
   NSString* script = nil;
+  NSString* videoScript = nil;
   try {
-    script = frameScript();
+    script = playerScript(readScript(@"inject/embedFrame.js"));
+    videoScript = playerScript([kVideoChannel stringByAppendingString:readScript(@"inject/videoPage.js")]);
   } catch (const std::exception& e) {
     fatal(ns(tr(Text::StartFailedReason, {APP_NAME, toWide(ns(std::string(e.what())))})));
     return;
@@ -435,6 +515,24 @@ void MainWindow::createWebView() {
   webView_.navigationDelegate = host_;
   webView_.UIDelegate = host_;
   if (@available(macOS 13.3, *)) webView_.inspectable = VOX_DEVTOOLS;
+  [webView_ setValue:@NO forKey:@"drawsBackground"];
   [window_.contentView addSubview:webView_];
+
+  videoHost_ = [[VideoHost alloc] init];
+  videoHost_.owner = this;
+  WKWebViewConfiguration* videoConfig = [[WKWebViewConfiguration alloc] init];
+  videoConfig.websiteDataStore = WKWebsiteDataStore.defaultDataStore;
+  videoConfig.mediaTypesRequiringUserActionForPlayback = WKAudiovisualMediaTypeNone;
+  videoConfig.applicationNameForUserAgent = kSafariName;
+  [videoConfig.userContentController addScriptMessageHandler:videoHost_ name:kVideoMessageName];
+  [videoConfig.userContentController addUserScript:[[WKUserScript alloc] initWithSource:videoScript
+                                                                           injectionTime:WKUserScriptInjectionTimeAtDocumentStart
+                                                                        forMainFrameOnly:YES]];
+  videoView_ = [[WKWebView alloc] initWithFrame:NSZeroRect configuration:videoConfig];
+  videoView_.navigationDelegate = videoHost_;
+  videoView_.UIDelegate = videoHost_;
+  videoView_.hidden = YES;
+  if (@available(macOS 13.3, *)) videoView_.inspectable = VOX_DEVTOOLS;
+  [window_.contentView addSubview:videoView_ positioned:NSWindowBelow relativeTo:webView_];
   [webView_ loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:[pageOrigin() stringByAppendingString:@"/index.html"]]]];
 }

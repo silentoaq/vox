@@ -19,6 +19,7 @@
 #include "nowPlaying.h"
 #include "text.h"
 #include "updater.h"
+#include "videoView.h"
 
 inline constexpr UINT WM_APP_RUN = WM_APP + 30;
 
@@ -57,6 +58,7 @@ private:
   std::unique_ptr<DesktopLyrics> lyrics_;
   std::unique_ptr<LyricsOutput> output_;
   std::unique_ptr<Karaoke> karaoke_;
+  std::unique_ptr<VideoView> video_;
   bool pageReady_ = false;
   bool windowShown_ = true;
   std::vector<LinkRequest> pendingLinks_;

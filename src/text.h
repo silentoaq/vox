@@ -7,12 +7,12 @@
   X(LoginWindowFailed, L"登入視窗開不起來（0x{0}）", L"登录窗口打不开（0x{0}）", L"The sign-in window couldn't open (0x{0})") \
   X(StartFailed, L"{0} 開不起來：{1}（0x{2}）", L"{0} 无法启动：{1}（0x{2}）", L"{0} couldn't start: {1} (0x{2})") \
   X(StartFailedReason, L"{0} 開不起來：{1}", L"{0} 无法启动：{1}", L"{0} couldn't start: {1}") \
-  X(StepReadPlayerScript, L"讀不到嵌入播放器的腳本", L"读不到嵌入播放器的脚本", L"the embedded player script is missing") \
+  X(StepReadPlayerScript, L"讀不到播放器的腳本", L"读不到播放器的脚本", L"the player script is missing") \
   X(StepParseEffects, L"effectsGraph.js 格式不對", L"effectsGraph.js 格式不对", L"effectsGraph.js is malformed") \
   X(StepReopenUnelevated, L"改用一般權限重開失敗", L"改用普通权限重新打开失败", L"couldn't reopen without administrator rights") \
   X(StepStartWebView, L"WebView2 啟動失敗", L"WebView2 启动失败", L"WebView2 failed to start") \
   X(StepCreateWebView, L"WebView2 視窗建立失敗", L"WebView2 窗口创建失败", L"the WebView2 window couldn't be created") \
-  X(StepInjectScript, L"嵌入播放器的腳本注入失敗", L"嵌入播放器的脚本注入失败", L"the embedded player script couldn't be injected") \
+  X(StepInjectScript, L"播放器的腳本注入失敗", L"播放器的脚本注入失败", L"the player script couldn't be injected") \
   X(StepListOutputDevices, L"無法取得輸出裝置清單", L"无法获取输出设备列表", L"the list of output devices isn't available") \
   X(UnzipStart, L"無法啟動解壓縮，錯誤碼 {0}", L"无法启动解压，错误码 {0}", L"Couldn't start extraction (error {0})") \
   X(UnzipFailed, L"解壓縮失敗，結束碼 {0}", L"解压失败，退出码 {0}", L"Extraction failed (exit code {0})") \

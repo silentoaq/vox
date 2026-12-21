@@ -22,6 +22,8 @@ add_executable(${APP_ID} WIN32
   src/lyricsOutput.cpp
   src/text.cpp
   src/unelevate.cpp
+  src/videoView.cpp
+  src/pitchWorklet.cpp
   src/vox.rc
 )
 

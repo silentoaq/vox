@@ -1,4 +1,4 @@
-import { fetchJson } from '../host.js';
+import { call, fetchJson, on } from '../host.js';
 import { language } from '../i18n.js';
 import { urlOf } from '../link.js';
 import { TrackNotFound } from '../trackNotFound.js';
@@ -8,12 +8,10 @@ const WEB_CLIENT = { clientName: 'WEB_REMIX', clientVersion: '1.20250101.01.00' 
 const TIMED_CLIENT = { clientName: '26', clientVersion: '7.01.05' };
 const VIDEO_CLIENT = { clientName: 'WEB', clientVersion: '2.20250101.00.00' };
 const MUSIC_HOST = 'music.youtube.com';
-const VIDEO_HOST = 'www.youtube.com';
 const SEARCH_PARAMS = {
   song: 'EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D',
   video: 'EgWKAQIQAWoKEAkQChAFEAMQBA%3D%3D'
 };
-const VIDEO_SEARCH_PARAMS = 'EgIQAQ%3D%3D';
 const RADIO_PREFIX = 'RDAMVM';
 const LIBRARY_PLAYLISTS = 'FEmusic_liked_playlists';
 const CHARTS = 'FEmusic_charts';
@@ -21,22 +19,23 @@ const HOME = 'FEmusic_home';
 const PLAYLIST_BROWSE_PREFIX = 'VL';
 const SONG_VIDEO_TYPE = 'MUSIC_VIDEO_TYPE_ATV';
 const UPLOAD_VIDEO_TYPE = 'MUSIC_VIDEO_TYPE_UGC';
-const EPISODE_VIDEO_TYPE = 'MUSIC_VIDEO_TYPE_PODCAST_EPISODE';
 const VIDEO_LOCKUP = 'LOCKUP_CONTENT_TYPE_VIDEO';
 const CLOCK = /^\d+:\d{2}(:\d{2})?$/;
 const NOT_ORIGINAL = /伴奏|翻唱|instrumental|karaoke|\bcover\b/i;
 const LYRICS_PAGE = 'MUSIC_PAGE_TYPE_TRACK_LYRICS';
 const ALBUM_PAGE = 'MUSIC_PAGE_TYPE_ALBUM';
+const UNSTARTED = -1;
 const PLAYING = 1;
 const ENDED = 0;
+const LAYOUT_ATTRIBUTES = ['class', 'hidden', 'data-view', 'data-idle', 'data-active', 'data-window-hidden'];
 const SEEK_SETTLE_SECONDS = 1;
 const LINK_HOSTS = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com']);
 const SHORT_LINK_HOST = 'youtu.be';
 const LINK_PATH = /^\/(?:shorts|live|embed)\/([^/]+)/;
 const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
 
-function innertube(path, body, client, { host = MUSIC_HOST, anonymous = client === TIMED_CLIENT } = {}) {
-  return fetchJson(`https://${host}/youtubei/v1/${path}?prettyPrint=false`, {
+function innertube(path, body, client, { anonymous = client === TIMED_CLIENT } = {}) {
+  return fetchJson(`https://${MUSIC_HOST}/youtubei/v1/${path}?prettyPrint=false`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ ...body, context: { client: client === TIMED_CLIENT ? client : { ...client, hl: language.id() } } }),
@@ -69,7 +68,7 @@ function idOfLink(text) {
 }
 
 async function search(query) {
-  const lists = await Promise.all([searchTop(query), searchKind(query, 'song'), searchKind(query, 'video'), searchVideos(query)]);
+  const lists = await Promise.all([searchKind(query, 'song'), searchKind(query, 'video')]);
   const found = new Map();
   for (const track of lists.flat()) {
     const known = found.get(track.id);
@@ -78,59 +77,6 @@ async function search(query) {
   return Promise.all(
     [...found.values()].map(async (result) => (result.duration ? result : { ...result, duration: (await track(result.id)).duration }))
   );
-}
-
-function resultTrack(id, videoType, title, detail, thumbnail) {
-  const parts = runsText(detail).split(' • ');
-  return {
-    source: 'ytm',
-    kind: videoType === SONG_VIDEO_TYPE ? 'song' : 'video',
-    id,
-    title,
-    artist: parts[1] ?? '',
-    album: (detail?.runs ?? []).find((run) => pageTypeOf(run) === ALBUM_PAGE)?.text ?? '',
-    duration: seconds(parts.find((part) => CLOCK.test(part))),
-    thumb: first(thumbnail ?? {}, 'thumbnails')?.at(-1)?.url ?? ''
-  };
-}
-
-async function searchTop(query) {
-  const res = await innertube('search', { query }, WEB_CLIENT, { anonymous: true });
-  const tracks = [];
-  for (const card of walk(res, 'musicCardShelfRenderer')) {
-    const endpoint = card.title?.runs?.[0]?.navigationEndpoint;
-    const id = endpoint?.watchEndpoint?.videoId;
-    if (id) tracks.push(resultTrack(id, first(endpoint, 'musicVideoType'), runsText(card.title), card.subtitle, card.thumbnail));
-  }
-  for (const item of walk(res, 'musicResponsiveListItemRenderer')) {
-    const id = item.playlistItemData?.videoId;
-    const videoType = first(item.overlay ?? {}, 'musicVideoType');
-    const columns = item.flexColumns ?? [];
-    if (!id || videoType === EPISODE_VIDEO_TYPE || columns.length < 2) continue;
-    const detail = columns[1].musicResponsiveListItemFlexColumnRenderer?.text;
-    tracks.push(resultTrack(id, videoType, columnText(columns[0]), detail, item.thumbnail));
-  }
-  return tracks;
-}
-
-async function searchVideos(query) {
-  const res = await innertube('search', { query, params: VIDEO_SEARCH_PARAMS }, VIDEO_CLIENT, { host: VIDEO_HOST, anonymous: true });
-  const tracks = [];
-  for (const item of walk(res, 'videoRenderer')) {
-    const clock = item.lengthText?.simpleText;
-    if (!item.videoId || !clock) continue;
-    tracks.push({
-      source: 'ytm',
-      kind: 'video',
-      id: item.videoId,
-      title: runsText(item.title),
-      artist: runsText(item.ownerText),
-      album: '',
-      duration: seconds(clock),
-      thumb: item.thumbnail?.thumbnails?.at(-1)?.url ?? ''
-    });
-  }
-  return tracks;
 }
 
 async function searchKind(query, kind) {
@@ -354,68 +300,135 @@ async function timedLines(song) {
     });
 }
 
-function loadIframeApi() {
-  return new Promise((resolve) => {
-    window.onYouTubeIframeAPIReady = resolve;
-    const tag = document.createElement('script');
-    tag.src = 'https://www.youtube.com/iframe_api';
-    document.head.append(tag);
-  });
+let ready = false;
+let loaded = null;
+let report = { id: null, state: UNSTARTED, time: 0, duration: 0, at: 0 };
+let seekTarget = null;
+const audio = new Map();
+
+const failed = (what) => (e) => console.error(`YouTube 播放頁${what}失敗`, e);
+
+function command(message) {
+  if (ready) call('video.send', { message }).catch(failed('指令'));
 }
 
-let yt = null;
-let seekTarget = null;
+function setAudio(message) {
+  audio.set(message.kind, message);
+  command(message);
+}
+
+function replay() {
+  for (const message of audio.values()) command(message);
+  if (!loaded) return;
+  command({ kind: 'load', ...loaded });
+  if (report.time > 0) command({ kind: 'seek', seconds: report.time });
+}
+
+function follow(box) {
+  let placed = '';
+  let measuring = false;
+  const place = () => {
+    measuring = false;
+    const rect = box.getBoundingClientRect();
+    const bounds = {
+      x: rect.left,
+      y: rect.top,
+      width: rect.width,
+      height: rect.height,
+      scale: window.devicePixelRatio,
+      visible: box.checkVisibility({ visibilityProperty: true }) && rect.width > 0 && rect.height > 0
+    };
+    const key = JSON.stringify(bounds);
+    if (key === placed) return;
+    placed = key;
+    call('video.place', bounds).catch(failed('擺放'));
+  };
+  const measure = () => {
+    if (measuring) return;
+    measuring = true;
+    setTimeout(place);
+  };
+  new ResizeObserver(measure).observe(box);
+  new MutationObserver(measure).observe(document.body, { attributes: true, subtree: true, attributeFilter: LAYOUT_ATTRIBUTES });
+  window.addEventListener('resize', measure);
+  measure();
+}
 
 const player = {
-  async mount(element, { onChange, onEnded, onError }) {
-    await loadIframeApi();
+  async mount(element, { onChange, onEnded, onError, onOutputsFailed }) {
     const box = document.createElement('div');
     box.className = 'source';
     box.dataset.source = 'ytm';
-    const slot = document.createElement('div');
-    box.append(slot);
     element.append(box);
-    await new Promise((resolve) => {
-      yt = new window.YT.Player(slot, {
-        width: '100%',
-        height: '100%',
-        playerVars: { playsinline: 1, controls: 0, disablekb: 1, rel: 0, iv_load_policy: 3, origin: location.origin },
-        events: {
-          onReady: resolve,
-          onStateChange: (e) => {
-            if (e.data === ENDED) onEnded();
-            onChange();
-          },
-          onError: (e) => onError(e.data)
+    on('video', (message) => {
+      switch (message.kind) {
+        case 'ready':
+          ready = true;
+          replay();
+          break;
+        case 'state': {
+          if (message.id !== loaded?.id) return;
+          const ended = message.state === ENDED && report.state !== ENDED;
+          report = { ...message, at: performance.now() };
+          if (ended) onEnded();
+          onChange();
+          break;
         }
-      });
+        case 'error':
+          onError(message.code);
+          break;
+        case 'app-outputs-failed':
+          onOutputsFailed(message.message);
+          break;
+        case 'gone':
+          ready = false;
+          console.error(message.message);
+          onError(message.message);
+          break;
+        default:
+          throw new Error(`YouTube 播放頁傳來看不懂的訊息：${message.kind}`);
+      }
     });
+    follow(box);
   },
   load({ id }, autoplay) {
     seekTarget = null;
-    if (autoplay) yt.loadVideoById(id);
-    else yt.cueVideoById(id);
+    loaded = { id, autoplay };
+    report = { id, state: UNSTARTED, time: 0, duration: 0, at: performance.now() };
+    if (ready) command({ kind: 'load', ...loaded });
+    else call('video.open', { id }).catch(failed('開啟'));
   },
-  play: () => yt.playVideo(),
-  pause: () => yt.pauseVideo(),
-  stop: () => yt.stopVideo(),
+  play() {
+    if (loaded) loaded.autoplay = true;
+    command({ kind: 'play' });
+  },
+  pause() {
+    if (loaded) loaded.autoplay = false;
+    command({ kind: 'pause' });
+  },
+  stop() {
+    loaded = null;
+    command({ kind: 'stop' });
+  },
   seek(sec) {
     seekTarget = sec;
-    yt.seekTo(sec, true);
+    report = { ...report, time: sec, at: performance.now() };
+    command({ kind: 'seek', seconds: sec });
   },
-  setVolume: (volume) => yt.setVolume(volume),
-  setMuted: (muted) => (muted ? yt.mute() : yt.unMute()),
+  setVolume: (volume) => setAudio({ kind: 'app-volume', level: volume / 100 }),
+  setMuted: (muted) => setAudio({ kind: 'app-mute', muted }),
   currentTime() {
-    const reported = yt.getCurrentTime() ?? 0;
+    const elapsed = report.state === PLAYING ? (performance.now() - report.at) / 1000 : 0;
+    const reported = report.duration ? Math.min(report.time + elapsed, report.duration) : report.time + elapsed;
     if (seekTarget !== null && Math.abs(reported - seekTarget) > SEEK_SETTLE_SECONDS) return seekTarget;
     seekTarget = null;
     return reported;
   },
-  duration: () => yt.getDuration() ?? 0,
-  isPlaying: () => yt.getPlayerState() === PLAYING,
-  setEffects: (settings) => yt.getIframe().contentWindow.postMessage({ kind: 'app-effects', settings }, 'https://www.youtube.com'),
-  setPitch: (semitones) => yt.getIframe().contentWindow.postMessage({ kind: 'app-pitch', semitones }, 'https://www.youtube.com'),
-  setOutputs: (sinks) => yt.getIframe().contentWindow.postMessage({ kind: 'app-outputs', sinks }, 'https://www.youtube.com')
+  duration: () => report.duration,
+  isPlaying: () => report.state === PLAYING,
+  setEffects: (settings) => setAudio({ kind: 'app-effects', settings }),
+  setPitch: (semitones) => setAudio({ kind: 'app-pitch', semitones }),
+  setOutputs: (sinks) => setAudio({ kind: 'app-outputs', sinks })
 };
 
 async function whoAmI() {

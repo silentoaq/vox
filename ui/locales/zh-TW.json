@@ -99,7 +99,6 @@
   "stage.preview": "試聽片段對不上歌詞，登入 {source} 播完整首歌就會顯示",
   "stage.lyricsError": "暫時抓不到歌詞",
   "error.removed": "這支影片已移除或不公開",
-  "error.embedBlocked": "這首的上傳者不允許在其他程式播放",
   "error.playback": "暫時無法播放，請稍後再試",
 
   "karaoke.skipWait": "取消分離",

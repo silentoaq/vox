@@ -1,9 +1,9 @@
 #include "mainWindow.h"
 
 #include <dwmapi.h>
-#include <shlwapi.h>
 
 #include <algorithm>
+#include <cmath>
 #include <thread>
 #include <utility>
 
@@ -13,6 +13,7 @@
 #include "link.h"
 #include "lockdown.h"
 #include "log.h"
+#include "pitchWorklet.h"
 #include "vbcable.h"
 
 using Microsoft::WRL::Callback;
@@ -27,10 +28,14 @@ constexpr wchar_t kStemsHostName[] = L"stems." APP_ID L".localhost";
 constexpr wchar_t kPageUrl[] = L"https://" APP_ID L".localhost/index.html";
 constexpr wchar_t kPageOrigin[] = L"https://" APP_ID L".localhost/";
 constexpr wchar_t kPageSite[] = L"https://" APP_ID L".localhost";
-constexpr wchar_t kPitchWorkletPath[] = L"/" APP_ID L"-pitch-worklet.js";
 constexpr wchar_t kPitchWorkletFile[] = L"\\" APP_ID L"-pitch-worklet.js";
-constexpr const wchar_t* kPitchWorkletOrigins[] = {L"https://www.youtube.com", L"https://open.spotify.com"};
+constexpr wchar_t kSpotifyOrigin[] = L"https://open.spotify.com";
+constexpr wchar_t kYouTubeOrigin[] = L"https://www.youtube.com";
 constexpr COREWEBVIEW2_COLOR kBackground = {255, 0x0d, 0x0d, 0x10};
+constexpr COREWEBVIEW2_COLOR kSeeThrough = {0, 0, 0, 0};
+constexpr wchar_t kVideoChannel[] =
+  L"const videoChannel = { post: (message) => window.chrome.webview.postMessage(message), "
+  L"listen: (handler) => window.chrome.webview.addEventListener('message', (e) => handler(e.data)) };\n";
 constexpr int kMinWidth = 960;
 constexpr int kMinHeight = 620;
 constexpr int kStartWidth = 1360;
@@ -131,6 +136,7 @@ MainWindow::MainWindow(HINSTANCE instance) {
       bridge_->emit(L"update", params);
     });
   });
+  video_ = std::make_unique<VideoView>(instance, hwnd_, [this](const JsonObject& message) { bridge_->emit(L"video", message); });
   registerMethods();
   createWebView();
 }
@@ -227,6 +233,23 @@ void MainWindow::registerMethods() {
         respond(JsonObject());
       });
     });
+  });
+  bridge_->on(L"video.place", [this](const JsonObject& params) {
+    const double scale = params.GetNamedNumber(L"scale");
+    const double x = params.GetNamedNumber(L"x") * scale;
+    const double y = params.GetNamedNumber(L"y") * scale;
+    video_->place({LONG(std::lround(x)), LONG(std::lround(y)), LONG(std::lround(x + params.GetNamedNumber(L"width") * scale)),
+                   LONG(std::lround(y + params.GetNamedNumber(L"height") * scale))},
+                  params.GetNamedBoolean(L"visible"));
+    return JsonObject();
+  });
+  bridge_->on(L"video.open", [this](const JsonObject& params) {
+    video_->open(std::wstring(params.GetNamedString(L"id")));
+    return JsonObject();
+  });
+  bridge_->on(L"video.send", [this](const JsonObject& params) {
+    video_->send(std::wstring(params.GetNamedObject(L"message").Stringify()));
+    return JsonObject();
   });
   bridge_->on(L"karaoke.drop", [this](const JsonObject& params) {
     karaoke_->drop(std::wstring(params.GetNamedString(L"id")));
@@ -363,8 +386,10 @@ HRESULT MainWindow::fatal(Text step, HRESULT hr) {
 void MainWindow::createWebView() {
   auto pitchWorklet = readUtf8File(exeDir() + L"\\ui" + kPitchWorkletFile);
   auto effectsGraph = readUtf8File(exeDir() + L"\\ui\\js\\effectsGraph.js");
+  auto mediaGraph = readUtf8File(exeDir() + L"\\ui\\inject\\mediaGraph.js");
   auto frameBody = readUtf8File(exeDir() + L"\\ui\\inject\\embedFrame.js");
-  if (!pitchWorklet || !effectsGraph || !frameBody) {
+  auto videoBody = readUtf8File(exeDir() + L"\\ui\\inject\\videoPage.js");
+  if (!pitchWorklet || !effectsGraph || !mediaGraph || !frameBody || !videoBody) {
     fatal(Text::StepReadPlayerScript, HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND));
     return;
   }
@@ -376,8 +401,10 @@ void MainWindow::createWebView() {
   }
   for (size_t at; (at = graph.find(kExport)) != std::wstring::npos;) graph.replace(at, kExport.size(), L"\n");
   const std::string worklet = winrt::to_string(*pitchWorklet);
-  const std::wstring frameScript = L"(() => {\nconst pitchWorkletUrl = location.origin + '" + std::wstring(kPitchWorkletPath) +
-                                   L"';\n" + graph + L"\n" + *frameBody + L"\n})();";
+  const std::wstring prelude =
+    L"(() => {\nconst pitchWorkletUrl = location.origin + '" + std::wstring(kPitchWorkletPath) + L"';\n" + graph + L"\n" + *mediaGraph + L"\n";
+  const std::wstring frameScript = prelude + *frameBody + L"\n})();";
+  const std::wstring videoScript = prelude + kVideoChannel + *videoBody + L"\n})();";
   clearDebugArguments();
   auto options = Make<CoreWebView2EnvironmentOptions>();
   options->put_AdditionalBrowserArguments(
@@ -386,14 +413,17 @@ void MainWindow::createWebView() {
   HRESULT hr = CreateCoreWebView2EnvironmentWithOptions(
     nullptr, (appDataDir() + L"\\WebView2").c_str(), options.Get(),
     Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
-      [this, script = frameScript, worklet](HRESULT result, ICoreWebView2Environment* env) -> HRESULT {
+      [this, frameScript, videoScript, worklet](HRESULT result, ICoreWebView2Environment* env) -> HRESULT {
         if (FAILED(result)) return fatal(Text::StepStartWebView, result);
         ComPtr<ICoreWebView2Environment> environment(env);
         output_->attach(env);
         lyrics_->attach(env);
+        video_->attach(env, videoScript, worklet, [this](HRESULT attached) {
+          if (FAILED(attached)) fatal(Text::StepCreateWebView, attached);
+        });
         return env->CreateCoreWebView2Controller(
           hwnd_, Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
-                   [this, script, worklet, environment](HRESULT result, ICoreWebView2Controller* controller) -> HRESULT {
+                   [this, frameScript, worklet, environment](HRESULT result, ICoreWebView2Controller* controller) -> HRESULT {
                      if (FAILED(result)) return fatal(Text::StepCreateWebView, result);
                      controller_ = controller;
                      controller_->get_CoreWebView2(&webview_);
@@ -412,7 +442,7 @@ void MainWindow::createWebView() {
 
                      ComPtr<ICoreWebView2Controller2> controller2;
                      controller_.As(&controller2);
-                     controller2->put_DefaultBackgroundColor(kBackground);
+                     controller2->put_DefaultBackgroundColor(kSeeThrough);
                      fitWebView();
 
                      ComPtr<ICoreWebView2_3> webview3;
@@ -421,33 +451,7 @@ void MainWindow::createWebView() {
                                                                  COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_DENY);
                      webview3->SetVirtualHostNameToFolderMapping(kStemsHostName, Karaoke::stemsDir().c_str(),
                                                                  COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_ALLOW);
-
-                     ComPtr<ICoreWebView2_22> webview22;
-                     webview_.As(&webview22);
-                     for (const wchar_t* origin : kPitchWorkletOrigins)
-                       webview22->AddWebResourceRequestedFilterWithRequestSourceKinds(
-                         (std::wstring(origin) + kPitchWorkletPath).c_str(), COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL,
-                         COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL);
-                     webview_->add_WebResourceRequested(
-                       Callback<ICoreWebView2WebResourceRequestedEventHandler>(
-                         [environment, worklet](ICoreWebView2*, ICoreWebView2WebResourceRequestedEventArgs* args) -> HRESULT {
-                           ComPtr<ICoreWebView2WebResourceRequest> request;
-                           args->get_Request(&request);
-                           LPWSTR uri = nullptr;
-                           request->get_Uri(&uri);
-                           const bool ours = std::wstring_view(uri).ends_with(kPitchWorkletPath);
-                           CoTaskMemFree(uri);
-                           if (!ours) return S_OK;
-                           ComPtr<IStream> body;
-                           body.Attach(SHCreateMemStream(reinterpret_cast<const BYTE*>(worklet.data()), UINT(worklet.size())));
-                           ComPtr<ICoreWebView2WebResourceResponse> response;
-                           HRESULT made = environment->CreateWebResourceResponse(
-                             body.Get(), 200, L"OK", L"Content-Type: text/javascript; charset=utf-8", &response);
-                           if (FAILED(made)) return made;
-                           return args->put_Response(response.Get());
-                         })
-                         .Get(),
-                       nullptr);
+                     servePitchWorklet(webview_.Get(), environment.Get(), worklet, kSpotifyOrigin);
 
                      webview_->add_WebMessageReceived(
                        Callback<ICoreWebView2WebMessageReceivedEventHandler>(
@@ -478,15 +482,21 @@ void MainWindow::createWebView() {
                      profile.As(&profile4);
                      return profile4->SetPermissionState(
                        COREWEBVIEW2_PERMISSION_KIND_MICROPHONE, kPageSite, COREWEBVIEW2_PERMISSION_STATE_ALLOW,
-                       Callback<ICoreWebView2SetPermissionStateCompletedHandler>([this, script](HRESULT allowed) -> HRESULT {
+                       Callback<ICoreWebView2SetPermissionStateCompletedHandler>([this, frameScript, profile4](HRESULT allowed) -> HRESULT {
                          if (FAILED(allowed)) return fatal(Text::StepListOutputDevices, allowed);
-                         return webview_->AddScriptToExecuteOnDocumentCreated(
-                           script.c_str(),
-                           Callback<ICoreWebView2AddScriptToExecuteOnDocumentCreatedCompletedHandler>(
-                             [this](HRESULT added, LPCWSTR) -> HRESULT {
-                               if (FAILED(added)) return fatal(Text::StepInjectScript, added);
-                               return webview_->Navigate(kPageUrl);
-                             })
+                         return profile4->SetPermissionState(
+                           COREWEBVIEW2_PERMISSION_KIND_MICROPHONE, kYouTubeOrigin, COREWEBVIEW2_PERMISSION_STATE_ALLOW,
+                           Callback<ICoreWebView2SetPermissionStateCompletedHandler>([this, frameScript](HRESULT allowed) -> HRESULT {
+                             if (FAILED(allowed)) return fatal(Text::StepListOutputDevices, allowed);
+                             return webview_->AddScriptToExecuteOnDocumentCreated(
+                               frameScript.c_str(),
+                               Callback<ICoreWebView2AddScriptToExecuteOnDocumentCreatedCompletedHandler>(
+                                 [this](HRESULT added, LPCWSTR) -> HRESULT {
+                                   if (FAILED(added)) return fatal(Text::StepInjectScript, added);
+                                   return webview_->Navigate(kPageUrl);
+                                 })
+                                 .Get());
+                           })
                              .Get());
                        })
                          .Get());

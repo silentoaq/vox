@@ -1,5 +1,4 @@
 import { accounts } from './accounts.js';
-import { artistFirst } from './artistFirst.js';
 import { EQ_PRESETS, REVERB_PRESETS, effectSettings } from './effects.js';
 import { PITCH_LATENCY_FRAMES } from './effectsGraph.js';
 import { call, on } from './host.js';
@@ -13,6 +12,7 @@ import { RequestError } from './requestError.js';
 import { createLyricStyle } from './lyricStyle.js';
 import { inScript, lyricsFor } from './lyrics/lyrics.js';
 import { createPlayback } from './playback.js';
+import { parseSongQuery, rankTracks, searchText } from './songQuery.js';
 import { sourceOf, sources } from './sources.js';
 import { createStageBand } from './stageBand.js';
 import { saveFlag, savedFlag, savedText, saveText } from './storage.js';
@@ -142,7 +142,7 @@ const playback = createPlayback($('player'), {
   onEnded: () => songEnded(),
   onError: (code) => {
     if (!current) return;
-    playError = code === 100 ? 'error.removed' : code === 101 || code === 150 ? 'error.embedBlocked' : 'error.playback';
+    playError = code === 100 ? 'error.removed' : 'error.playback';
     frame();
     const failed = current;
     if (nextTrack()) setTimeout(() => sameTrack(current, failed) && playNext(), SKIP_AFTER_ERROR_MS);
@@ -775,12 +775,17 @@ function linkedTrack(text) {
   return null;
 }
 
+async function findSongs(source, text) {
+  const query = parseSongQuery(text);
+  return rankTracks(query, await source.search(searchText(query)));
+}
+
 async function doSearch(text) {
   setView('pick');
   $('results').innerHTML = emptyHtml(t('search.searching'));
   const link = linkedTrack(text);
   try {
-    results = link ? [await link.source.track(link.id)] : artistFirst(text, await searchSource.search(text.trim()));
+    results = link ? [await link.source.track(link.id)] : await findSongs(searchSource, text);
   } catch (e) {
     console.error('搜尋失敗', e);
     $('results').innerHTML = emptyHtml(t(link ? 'search.linkFailed' : 'search.failed'));
@@ -1621,7 +1626,7 @@ async function findTracks(request) {
   if (typeof request.query !== 'string' || !request.query.trim()) throw new RequestError(400, '要給 query');
   let found;
   try {
-    found = artistFirst(request.query, await source.search(request.query.trim()));
+    found = await findSongs(source, request.query);
   } catch (e) {
     throw new RequestError(502, `${source.name} 搜尋失敗：${e.message}`);
   }
