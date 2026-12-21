@@ -52,7 +52,7 @@ export function evenChars(line) {
   return indexes.map((i, n) => ({ t: line.start + step * n, e: line.start + step * (n + 1), i }));
 }
 
-export function alignWords(lines, krc) {
+export function alignWords(lines, krc, { anchor = false } = {}) {
   const ours = [];
   lines.forEach((line, li) =>
     [...line.text].forEach((ch, ci) => {
@@ -79,10 +79,11 @@ export function alignWords(lines, krc) {
     const indexes = [...line.text].flatMap((ch, ci) => (isSpace(ch) ? [] : [ci]));
     const hits = indexes.filter((ci) => timed.has(`${li}:${ci}`));
     if (!indexes.length || hits.length < WORD_LINE_RATIO * indexes.length) return { ...line, chars: null };
+    const shift = anchor ? line.start - timed.get(`${li}:${hits[0]}`).t : 0;
     const chars = [];
     for (const ci of indexes) {
       const c = timed.get(`${li}:${ci}`);
-      if (c) chars.push({ t: c.t, e: c.e, i: ci });
+      if (c) chars.push({ t: c.t + shift, e: c.e + shift, i: ci });
       else {
         const prev = chars.length ? chars.at(-1).e : line.start;
         chars.push({ t: prev, e: prev, i: ci });
