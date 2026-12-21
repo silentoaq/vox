@@ -2,6 +2,7 @@ import { toSimplified, toTraditional } from '../chinese.js';
 import { sourceOf } from '../sources.js';
 import { alignWords, evenChars } from './align.js';
 import { kugouLines } from './kugou.js';
+import { lrclibLines } from './lrclib.js';
 
 const CONVERTERS = { hant: toTraditional, hans: toSimplified };
 const KANA = /[\u3040-\u30ff]/;
@@ -29,6 +30,18 @@ async function videoLyrics(track) {
   }
 }
 
+async function lyricsInsteadOf(source, krc, track) {
+  let lrc;
+  try {
+    lrc = await lrclibLines(track);
+  } catch (e) {
+    console.error('LRCLIB 歌詞失敗', e);
+    return { label: `${source.name} 歌詞缺句，LRCLIB 失敗：${e.message}，用酷狗逐字`, lines: krc };
+  }
+  if (!lrc.length) return { label: `${source.name} 歌詞缺句，LRCLIB 沒有，用酷狗逐字`, lines: krc };
+  return { label: `${source.name} 歌詞缺句，用 LRCLIB 行時間`, lines: withEvenChars(lrc) };
+}
+
 export async function lyricsFor(track) {
   if (track.kind === 'video') return videoLyrics(track);
   const source = sourceOf(track.source);
@@ -42,8 +55,7 @@ export async function lyricsFor(track) {
     })
   ]);
   const note = kugouError ? `，酷狗失敗：${kugouError.message}` : '';
-  if (lines.length && krc.length && lines.at(-1).end < krc.at(-1).start)
-    return { label: `${source.name} 歌詞缺句，用酷狗逐字`, lines: krc };
+  if (lines.length && krc.length && lines.at(-1).end < krc.at(-1).start) return lyricsInsteadOf(source, krc, track);
   if (lines.length && krc.length) {
     const merged = alignWords(lines, krc);
     const worded = merged.filter((line) => line.chars).length;

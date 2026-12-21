@@ -7,8 +7,8 @@ namespace {
 
 NSSet<NSString*>* reachableHosts() {
   static NSSet* hosts = [NSSet setWithArray:@[
-    @"music.youtube.com", @"www.youtube.com", @"mobilecdn.kugou.com", @"krcs.kugou.com", @"lyrics.kugou.com", @"open.spotify.com",
-    @"open.spotifycdn.com", @"api-partner.spotify.com"
+    @"music.youtube.com", @"www.youtube.com", @"mobilecdn.kugou.com", @"krcs.kugou.com", @"lyrics.kugou.com", @"lrclib.net",
+    @"open.spotify.com", @"open.spotifycdn.com", @"api-partner.spotify.com"
   ]];
   return hosts;
 }

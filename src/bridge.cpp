@@ -14,6 +14,7 @@ const std::set<std::wstring> kReachableHosts = {
   L"mobilecdn.kugou.com",
   L"krcs.kugou.com",
   L"lyrics.kugou.com",
+  L"lrclib.net",
   L"open.spotify.com",
   L"open.spotifycdn.com",
   L"api-partner.spotify.com",
