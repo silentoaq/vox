@@ -42,6 +42,8 @@ export async function lyricsFor(track) {
     })
   ]);
   const note = kugouError ? `，酷狗失敗：${kugouError.message}` : '';
+  if (lines.length && krc.length && lines.at(-1).end < krc.at(-1).start)
+    return { label: `${source.name} 歌詞缺句，用酷狗逐字`, lines: krc };
   if (lines.length && krc.length) {
     const merged = alignWords(lines, krc);
     const worded = merged.filter((line) => line.chars).length;
