@@ -342,6 +342,10 @@ void MainWindow::registerMethods() {
                  completionHandler:nil];
     return @{};
   });
+  bridge_->on(@"log.write", [](NSDictionary* params) -> id {
+    NSLog(@"%@", field<NSString>(params, @"line"));
+    return @{};
+  });
   bridge_->on(@"karaoke.drop", [this](NSDictionary* params) -> id {
     karaoke_->drop(field<NSString>(params, @"id"));
     return @{};

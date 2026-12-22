@@ -134,6 +134,13 @@ const lyricStyle = createLyricStyle({
   }
 });
 
+function writeLog(line) {
+  call('log.write', { line }).catch((e) => console.error('vox.log 寫不進去', line, e));
+}
+
+const stopsAt = () => `${Math.round(playback.time())}/${Math.round(playback.duration())} 秒`;
+const songName = (track) => `${track.title} / ${track.artist}（${track.source}:${track.id}）`;
+
 const playback = createPlayback($('player'), {
   onChange: () => {
     updateKeys();
@@ -145,6 +152,7 @@ const playback = createPlayback($('player'), {
     playError = code === 100 ? 'error.removed' : 'error.playback';
     frame();
     const failed = current;
+    writeLog(`播不了 ${songName(failed)}，停在 ${stopsAt()}，原因 ${code}${nextTrack() ? '，等一下跳下一首' : ''}`);
     if (nextTrack()) setTimeout(() => sameTrack(current, failed) && playNext(), SKIP_AFTER_ERROR_MS);
   },
   onOutputsFailed: (message) => {
@@ -940,6 +948,9 @@ function sendClock(ms, playing) {
 }
 
 async function playSong(track, auto = false) {
+  const origin = auto ? '自動播放' : track.requestedAs !== undefined ? `點歌「${track.requestedAs}」` : '手動點的';
+  const previous = current ? `，上一首 ${current.title} 停在 ${stopsAt()}` : '';
+  writeLog(`開始播 ${songName(track)}，${origin}${previous}`);
   if (!current) view = 'stage';
   current = track;
   karaokeDropped = null;
@@ -1116,6 +1127,7 @@ function playNext() {
 }
 
 function songEnded() {
+  if (current) writeLog(`播完 ${songName(current)}，播放頁停在 ${stopsAt()}`);
   if (repeatMode !== 'one' || !current) {
     playNext();
     return;
@@ -1577,6 +1589,7 @@ async function runCommand(request) {
       break;
     case 'next':
       requireCurrent();
+      writeLog(`連結要切歌，${current.title} 停在 ${stopsAt()}`);
       playNext();
       break;
     default:
@@ -1617,8 +1630,10 @@ async function enqueueRequest(request) {
   if (request.insert !== undefined && typeof request.insert !== 'boolean') throw new RequestError(400, 'insert 要是 true 或 false');
   const found = await lookupTrack(request);
   const track = request.query === undefined ? found : { ...found, requestedAs: request.query };
+  const where = !current ? '直接播' : request.insert ? '插到最前面' : '排在最後';
   if (request.insert) insert(track, false);
   else pick(track, false);
+  writeLog(`點歌連結「${request.query ?? request.id}」找到 ${songName(track)}，${where}`);
 }
 
 async function findTracks(request) {
@@ -1647,7 +1662,8 @@ function queueIndexOf(request) {
 function dequeueRequest(request) {
   const i = queueIndexOf(request);
   if (i < 0) throw new RequestError(404, '待播清單裡沒有這首');
-  queue.splice(i, 1);
+  const [dropped] = queue.splice(i, 1);
+  writeLog(`取消點歌連結「${request.query ?? request.id}」拿掉 ${songName(dropped)}`);
   renderNowPlaying();
   renderPanel();
   if (!nextTrack()) refreshAutoplay();
@@ -1872,9 +1888,11 @@ async function openLink(kind, request) {
   } catch (e) {
     if (kind !== 'queue' && e instanceof RequestError && (e.status === 404 || e.status === 409)) {
       console.info('連結要的狀態已經是這樣了', kind, request, e.message);
+      writeLog(`連結 ${kind} ${JSON.stringify(request)} 沒有要做的：${e.message}`);
       return;
     }
     console.error('連結失敗', kind, request, e);
+    writeLog(`連結 ${kind} ${JSON.stringify(request)} 失敗：${e.message}`);
     toast(t(kind === 'queue' ? 'toast.linkFailed' : 'toast.commandFailed'));
   }
 }

@@ -1,5 +1,6 @@
 #include "files.h"
 
+#include "log.h"
 #include "text.h"
 
 #include <windows.h>
@@ -38,11 +39,15 @@ std::optional<std::wstring> readUtf8File(const std::wstring& path) {
 
 void writeBytesFile(const std::wstring& path, const std::string& bytes) {
   const std::wstring temp = path + L".tmp";
-  {
-    std::ofstream file(temp, std::ios::binary | std::ios::trunc);
-    file << bytes;
+  std::ofstream file(temp, std::ios::binary | std::ios::trunc);
+  file << bytes;
+  file.close();
+  if (file.fail()) {
+    writeLog(L"寫不進 " + temp);
+    return;
   }
-  MoveFileExW(temp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+  if (!MoveFileExW(temp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+    writeLog(L"換不掉 " + path + L"，錯誤 " + std::to_wstring(GetLastError()));
 }
 
 void writeUtf8File(const std::wstring& path, const std::wstring& text) {

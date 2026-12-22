@@ -251,6 +251,10 @@ void MainWindow::registerMethods() {
     video_->send(std::wstring(params.GetNamedObject(L"message").Stringify()));
     return JsonObject();
   });
+  bridge_->on(L"log.write", [](const JsonObject& params) {
+    writeLog(std::wstring(params.GetNamedString(L"line")));
+    return JsonObject();
+  });
   bridge_->on(L"karaoke.drop", [this](const JsonObject& params) {
     karaoke_->drop(std::wstring(params.GetNamedString(L"id")));
     return JsonObject();
