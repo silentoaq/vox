@@ -135,7 +135,7 @@ const lyricStyle = createLyricStyle({
 });
 
 function writeLog(line) {
-  call('log.write', { line }).catch((e) => console.error('vox.log 寫不進去', line, e));
+  call('log.write', { line }).catch((e) => console.error('紀錄寫不進去', line, e));
 }
 
 const stopsAt = () => `${Math.round(playback.time())}/${Math.round(playback.duration())} 秒`;
