@@ -26,7 +26,7 @@ private:
 
   HWND host_ = nullptr;
   Message message_;
-  RECT bounds_{};
+  RECT bounds_{0, 0, 1280, 720};
   bool visible_ = false;
   Microsoft::WRL::ComPtr<ICoreWebView2Controller> controller_;
   Microsoft::WRL::ComPtr<ICoreWebView2> webview_;

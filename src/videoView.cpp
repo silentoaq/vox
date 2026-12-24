@@ -122,7 +122,7 @@ void VideoView::attach(ICoreWebView2Environment* env, const std::wstring& script
 }
 
 void VideoView::place(const RECT& bounds, bool visible) {
-  bounds_ = bounds;
+  if (visible) bounds_ = bounds;
   visible_ = visible;
   apply();
 }
@@ -130,11 +130,11 @@ void VideoView::place(const RECT& bounds, bool visible) {
 void VideoView::apply() {
   const int width = bounds_.right - bounds_.left;
   const int height = bounds_.bottom - bounds_.top;
-  SetWindowPos(host_, HWND_BOTTOM, bounds_.left, bounds_.top, width, height,
-               SWP_NOACTIVATE | (visible_ ? SWP_SHOWWINDOW : SWP_HIDEWINDOW));
+  SetWindowPos(host_, HWND_BOTTOM, visible_ ? bounds_.left : -width, bounds_.top, width, height,
+               SWP_NOACTIVATE | SWP_SHOWWINDOW);
   if (!controller_) return;
   controller_->put_Bounds({0, 0, width, height});
-  controller_->put_IsVisible(visible_);
+  controller_->put_IsVisible(TRUE);
 }
 
 void VideoView::open(const std::wstring& id) {
