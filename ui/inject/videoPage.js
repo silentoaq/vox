@@ -12,7 +12,7 @@ html, body { overflow: hidden !important; background: #000 !important; }
   z-index: 2147483647 !important; background: #000 !important; }
 .ytp-chrome-top, .ytp-chrome-bottom, .ytp-gradient-top, .ytp-gradient-bottom, .ytp-pause-overlay, .ytp-ce-element,
 .ytp-endscreen-content, .ytp-autonav-endscreen-countdown-overlay, .ytp-watermark, .ytp-cards-teaser, .ytp-paid-content-overlay,
-.ytp-suggested-action, .ytp-large-play-button, .iv-branding { display: none !important; }
+.ytp-suggested-action, .ytp-large-play-button, .iv-branding, .ytp-caption-window-container { display: none !important; }
 `;
 
 function stripAds(value) {
