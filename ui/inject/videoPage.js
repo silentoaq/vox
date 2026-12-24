@@ -5,7 +5,6 @@ const AD_KEYS = ['adPlacements', 'adSlots', 'playerAds', 'adBreakHeartbeatParams
 const SKIP_BUTTONS = '.ytp-skip-ad-button, .ytp-ad-skip-button, .ytp-ad-skip-button-modern';
 const FIND_PLAYER_MS = 100;
 const TICK_MS = 1000;
-const PLAYING = 1;
 const BUFFERING = 3;
 const STYLE = `
 html, body { overflow: hidden !important; background: #000 !important; }
@@ -67,12 +66,17 @@ HTMLMediaElement.prototype.play = function (...args) {
 const adShowing = () => player.classList.contains('ad-showing');
 
 function report() {
+  const video = player.querySelector('video');
   videoChannel.post({
     kind: 'state',
     id: player.getVideoData().video_id,
     state: adShowing() ? BUFFERING : player.getPlayerState(),
     time: player.getCurrentTime(),
-    duration: player.getDuration()
+    duration: player.getDuration(),
+    ad: adShowing(),
+    hidden: document.hidden,
+    buffered: video ? video.readyState : -1,
+    playable: player.getPlayerResponse()?.playabilityStatus?.status ?? ''
   });
 }
 
@@ -86,15 +90,15 @@ function skipAd() {
 function tick() {
   window._lact = Date.now();
   skipAd();
-  if (player.getPlayerState() === PLAYING) report();
+  report();
 }
 
 function command(message) {
   switch (message.kind) {
     case 'load':
       wanted = message.autoplay;
-      if (wanted) player.loadVideoById(message.id);
-      else player.cueVideoById(message.id);
+      if (wanted) player.loadVideoById(message.id, message.start);
+      else player.cueVideoById(message.id, message.start);
       break;
     case 'play':
       wanted = true;

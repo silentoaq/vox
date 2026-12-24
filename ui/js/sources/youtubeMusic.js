@@ -1,6 +1,7 @@
 import { call, fetchJson, on } from '../host.js';
 import { language } from '../i18n.js';
 import { urlOf } from '../link.js';
+import { writeLog } from '../log.js';
 import { TrackNotFound } from '../trackNotFound.js';
 import { first, walk } from '../walk.js';
 
@@ -29,6 +30,11 @@ const PLAYING = 1;
 const ENDED = 0;
 const LAYOUT_ATTRIBUTES = ['class', 'hidden', 'data-view', 'data-idle', 'data-active', 'data-window-hidden'];
 const SEEK_SETTLE_SECONDS = 1;
+const WATCH_MS = 1000;
+const WRONG_VIDEO_MS = 3000;
+const STALL_MS = 15000;
+const REOPEN_TRIES = 2;
+const STATE_NAMES = { [-1]: '還沒開始', 0: '播完', 1: '播放中', 2: '暫停', 3: '緩衝中', 5: '已備好' };
 const LINK_HOSTS = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com']);
 const SHORT_LINK_HOST = 'youtu.be';
 const LINK_PATH = /^\/(?:shorts|live|embed)\/([^/]+)/;
@@ -304,6 +310,11 @@ let ready = false;
 let loaded = null;
 let report = { id: null, state: UNSTARTED, time: 0, duration: 0, at: 0 };
 let seekTarget = null;
+let seen = null;
+let goodAt = 0;
+let wrongSince = null;
+let reopens = 0;
+let gaveUp = false;
 const audio = new Map();
 
 const failed = (what) => (e) => console.error(`YouTube 播放頁${what}失敗`, e);
@@ -319,9 +330,46 @@ function setAudio(message) {
 
 function replay() {
   for (const message of audio.values()) command(message);
-  if (!loaded) return;
-  command({ kind: 'load', ...loaded });
-  if (report.time > 0) command({ kind: 'seek', seconds: report.time });
+  if (loaded) command({ kind: 'load', ...loaded, start: report.time });
+}
+
+function pageState(now) {
+  if (!ready) return '播放頁還沒開好';
+  if (!seen) return '播放頁沒有回報';
+  return [
+    `${Math.round((now - seen.at) / 1000)} 秒前回報 ${STATE_NAMES[seen.state] ?? seen.state}`,
+    `第 ${Math.round(seen.time)} 秒`,
+    seen.ad ? '有廣告' : '沒廣告',
+    seen.hidden ? '頁面被隱藏' : '頁面看得見',
+    `資料 ${seen.buffered}`,
+    seen.playable || '沒有可播狀態'
+  ].join('，');
+}
+
+function reopen(reason, onError) {
+  wrongSince = null;
+  goodAt = performance.now();
+  if (reopens === REOPEN_TRIES) {
+    gaveUp = true;
+    loaded.autoplay = false;
+    command({ kind: 'stop' });
+    onError(`${reason}，重開 ${reopens} 次還是一樣`);
+    return;
+  }
+  reopens++;
+  ready = false;
+  seen = null;
+  writeLog(`${reason}，重開播放頁第 ${reopens} 次`);
+  call('video.open', { id: loaded.id }).catch(failed('開啟'));
+}
+
+function watch(onError) {
+  if (!loaded || gaveUp) return;
+  const now = performance.now();
+  if (wrongSince !== null && now - wrongSince >= WRONG_VIDEO_MS)
+    reopen(`播放頁在播別的影片 ${seen.id}，要的是 ${loaded.id}`, onError);
+  else if (loaded.autoplay && now - goodAt >= STALL_MS)
+    reopen(`播放頁 ${Math.round((now - goodAt) / 1000)} 秒沒在播 ${loaded.id}，${pageState(now)}`, onError);
 }
 
 function follow(box) {
@@ -367,14 +415,24 @@ const player = {
           replay();
           break;
         case 'state': {
-          if (message.id !== loaded?.id) return;
+          if (!loaded) return;
+          seen = { ...message, at: performance.now() };
+          if (message.id !== loaded.id) {
+            if (!message.ad) wrongSince ??= seen.at;
+            return;
+          }
+          wrongSince = null;
+          const playing = message.state === PLAYING && message.time !== report.time;
+          if (playing) reopens = 0;
+          if (playing || !loaded.autoplay) goodAt = seen.at;
           const ended = message.state === ENDED && report.state !== ENDED;
-          report = { ...message, at: performance.now() };
+          report = seen;
           if (ended) onEnded();
           onChange();
           break;
         }
         case 'error':
+          gaveUp = true;
           onError(message.code);
           break;
         case 'app-outputs-failed':
@@ -383,23 +441,32 @@ const player = {
         case 'gone':
           ready = false;
           console.error(message.message);
-          onError(message.message);
+          if (loaded && !gaveUp) reopen(message.message, onError);
           break;
         default:
           throw new Error(`YouTube 播放頁傳來看不懂的訊息：${message.kind}`);
       }
     });
     follow(box);
+    setInterval(() => watch(onError), WATCH_MS);
   },
   load({ id }, autoplay) {
     seekTarget = null;
     loaded = { id, autoplay };
     report = { id, state: UNSTARTED, time: 0, duration: 0, at: performance.now() };
-    if (ready) command({ kind: 'load', ...loaded });
+    goodAt = report.at;
+    wrongSince = null;
+    reopens = 0;
+    gaveUp = false;
+    if (ready) command({ kind: 'load', ...loaded, start: 0 });
     else call('video.open', { id }).catch(failed('開啟'));
   },
   play() {
-    if (loaded) loaded.autoplay = true;
+    if (loaded && !loaded.autoplay) {
+      loaded.autoplay = true;
+      reopens = 0;
+      gaveUp = false;
+    }
     command({ kind: 'play' });
   },
   pause() {
@@ -413,6 +480,7 @@ const player = {
   seek(sec) {
     seekTarget = sec;
     report = { ...report, time: sec, at: performance.now() };
+    goodAt = report.at;
     command({ kind: 'seek', seconds: sec });
   },
   setVolume: (volume) => setAudio({ kind: 'app-volume', level: volume / 100 }),

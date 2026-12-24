@@ -6,6 +6,7 @@ import { escapeHtml } from './html.js';
 import { LANGUAGES, SYSTEM_LANGUAGE, language, t } from './i18n.js';
 import { createKaraoke } from './karaoke.js';
 import { library, loadLibrary } from './library.js';
+import { writeLog } from './log.js';
 import { createNowPlaying } from './nowPlaying.js';
 import { OUTPUT_TRACKS, createOutputs } from './outputs.js';
 import { RequestError } from './requestError.js';
@@ -23,8 +24,6 @@ const WIPE_FRAME_MS = 33;
 const TOAST_MS = 2200;
 const SKIP_AFTER_ERROR_MS = 3000;
 const OFFSET_STEP_MS = 500;
-const COMMAND_SETTLE_MS = 5000;
-const COMMAND_POLL_MS = 100;
 const CLOCK_DRIFT_MS = 50;
 const EFFECTS_KEY = 'effects';
 const NO_EFFECTS = { eq: 'flat', reverb: 'off' };
@@ -133,10 +132,6 @@ const lyricStyle = createLyricStyle({
     frame();
   }
 });
-
-function writeLog(line) {
-  call('log.write', { line }).catch((e) => console.error('紀錄寫不進去', line, e));
-}
 
 const stopsAt = () => `${Math.round(playback.time())}/${Math.round(playback.duration())} 秒`;
 const songName = (track) => `${track.title} / ${track.artist}（${track.source}:${track.id}）`;
@@ -1567,25 +1562,17 @@ function playNow() {
   else playback.play();
 }
 
-async function settle(playing) {
-  const deadline = performance.now() + COMMAND_SETTLE_MS;
-  while (playback.isPlaying() !== playing) {
-    if (performance.now() > deadline) throw new RequestError(504, playing ? '播放器沒有開始播' : '播放器沒有停下來');
-    await new Promise((resolve) => setTimeout(resolve, COMMAND_POLL_MS));
-  }
-}
-
-async function runCommand(request) {
+function runCommand(request) {
   switch (request.action) {
     case 'play':
       requireCurrent();
+      writeLog(`連結要播放，${current.title} 在 ${stopsAt()}${holding ? '，正在等伴唱' : playback.isPlaying() ? '，已經在播' : ''}`);
       playNow();
-      await settle(true);
       break;
     case 'pause':
       requireCurrent();
+      writeLog(`連結要暫停，${current.title} 在 ${stopsAt()}`);
       pauseNow();
-      await settle(false);
       break;
     case 'next':
       requireCurrent();
@@ -1877,7 +1864,7 @@ async function openLink(kind, request) {
         await enqueueRequest(request);
         break;
       case 'command':
-        await runCommand(request);
+        runCommand(request);
         break;
       case 'dequeue':
         dequeueRequest(request);
