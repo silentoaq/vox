@@ -29,13 +29,20 @@ function artistMatches(wanted, artist) {
     .some((name) => name && (name.includes(wanted) || wanted.includes(name)));
 }
 
+function titleWithArtist(text, name, artist) {
+  if (!name) return false;
+  const rest = text.startsWith(name) ? text.slice(name.length) : text.endsWith(name) ? text.slice(0, -name.length) : '';
+  return Boolean(rest) && artistMatches(rest, artist);
+}
+
 export function rankTracks(query, tracks) {
   const title = comparable(query.title);
   const artist = comparable(query.artist);
   const own = new Set(artist ? tracks.filter((track) => artistMatches(artist, track.artist)) : []);
   const titleRank = (track) => {
     const name = comparable(track.title);
-    return name === title ? 0 : name.includes(title) ? 1 : 2;
+    if (name === title || titleWithArtist(title, name, track.artist)) return 0;
+    return name.includes(title) ? 1 : 2;
   };
   return tracks
     .map((track) => ({ track, rank: (own.size && !own.has(track) ? OUTSIDER_RANK : 0) + titleRank(track) }))
