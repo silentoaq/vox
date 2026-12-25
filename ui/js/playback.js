@@ -76,6 +76,7 @@ export function createPlayback(element, handlers) {
     time: () => (active ? active.player.currentTime() : 0),
     duration: () => (active ? active.player.duration() : 0),
     isPlaying: () => (active ? active.player.isPlaying() : false),
+    unreachable: () => active?.player.unreachable?.() ?? false,
     wantsToPlay: () => wanted
   };
 }

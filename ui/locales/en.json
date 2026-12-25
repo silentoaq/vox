@@ -106,6 +106,7 @@
   "stage.lyricsError": "Can't get lyrics right now",
   "error.removed": "This video was removed or is private",
   "error.playback": "Can't play right now. Try again later.",
+  "error.unreachable": "Can't connect to {source}. Retrying…",
 
   "karaoke.skipWait": "Cancel separation",
   "karaoke.warning": "Karaoke needs to preprocess each song. The first time a song plays, its audio is downloaded and the vocals are separated before playback starts. Processed songs are stored on this computer and play immediately afterwards. Processing puts a heavy load on the system, so it's not recommended on lower-performance computers.",

@@ -28,6 +28,7 @@ private:
   Message message_;
   RECT bounds_{0, 0, 1280, 720};
   bool visible_ = false;
+  std::wstring heading_;
   Microsoft::WRL::ComPtr<ICoreWebView2Controller> controller_;
   Microsoft::WRL::ComPtr<ICoreWebView2> webview_;
 };

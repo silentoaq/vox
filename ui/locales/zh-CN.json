@@ -100,6 +100,7 @@
   "stage.lyricsError": "暂时无法获取歌词",
   "error.removed": "该视频已删除或不公开",
   "error.playback": "暂时无法播放，请稍后再试",
+  "error.unreachable": "无法连接到 {source}，正在重试",
 
   "karaoke.skipWait": "取消分离",
   "karaoke.warning": "伴唱需要预先处理：每首歌首次播放时，会先下载音频并分离人声，完成后才开始播放。处理过的歌曲会保存在这台电脑上，之后可直接播放。处理期间系统负载较高，性能较低的电脑不建议开启。",

@@ -1200,14 +1200,15 @@ const noticeOf = (key, params) => ({ key: `notice:${key}:${language.id()}`, noti
 function bandState(ms) {
   if (!current) return { ms, card: null, notice: noticeOf('stage.idle'), lines: null };
   const card = { key: `title:${current.source}:${current.id}`, card: true, title: current.title, artist: current.artist };
-  const notice = playError
-    ? { ...noticeOf(playError), error: true }
+  const failure = playError ?? (playback.unreachable() ? 'error.unreachable' : null);
+  const notice = failure
+    ? { ...noticeOf(failure, { source: sourceOf(current.source).name }), error: true }
     : lyricsState === 'preview'
       ? noticeOf('stage.preview', { source: sourceOf(current.source).name })
       : lyricsState === 'error'
         ? noticeOf('stage.lyricsError')
         : null;
-  return { ms, card, notice, lines: !playError && lyricsState === 'ready' ? lyricLines : null };
+  return { ms, card, notice, lines: !failure && lyricsState === 'ready' ? lyricLines : null };
 }
 
 const lyricOffsetMs = () => offsetMs - (keyShift && !embedMuted ? FRAME_PITCH_LATENCY_MS : 0);

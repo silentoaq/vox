@@ -18,6 +18,12 @@ constexpr wchar_t kWatchUrl[] = L"https://www.youtube.com/watch?v=";
 constexpr COREWEBVIEW2_COLOR kBlack = {255, 0, 0, 0};
 const std::wregex kVideoId(L"[A-Za-z0-9_-]{11}");
 
+std::wstring withoutQuery(const std::wstring& uri) {
+  const size_t scheme = uri.find(L"://");
+  const size_t from = scheme == std::wstring::npos ? 0 : scheme + 3;
+  return uri.substr(from, uri.find_first_of(L"?#", from) - from);
+}
+
 }
 
 VideoView::VideoView(HINSTANCE instance, HWND parent, Message message) : message_(std::move(message)) {
@@ -95,6 +101,17 @@ void VideoView::attach(ICoreWebView2Environment* env, const std::wstring& script
                    })
                    .Get(),
                  nullptr);
+               webview_->add_NavigationStarting(
+                 Callback<ICoreWebView2NavigationStartingEventHandler>(
+                   [this](ICoreWebView2*, ICoreWebView2NavigationStartingEventArgs* args) -> HRESULT {
+                     LPWSTR uri = nullptr;
+                     args->get_Uri(&uri);
+                     heading_ = uri;
+                     CoTaskMemFree(uri);
+                     return S_OK;
+                   })
+                   .Get(),
+                 nullptr);
                webview_->add_NavigationCompleted(
                  Callback<ICoreWebView2NavigationCompletedEventHandler>(
                    [this](ICoreWebView2*, ICoreWebView2NavigationCompletedEventArgs* args) -> HRESULT {
@@ -102,8 +119,13 @@ void VideoView::attach(ICoreWebView2Environment* env, const std::wstring& script
                      args->get_IsSuccess(&success);
                      COREWEBVIEW2_WEB_ERROR_STATUS status;
                      args->get_WebErrorStatus(&status);
-                     if (!success && status != COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED)
-                       gone(L"YouTube 播放頁載入失敗，錯誤 " + std::to_wstring(int(status)));
+                     if (success || status == COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED) return S_OK;
+                     ComPtr<ICoreWebView2NavigationCompletedEventArgs2> response;
+                     ComPtr<ICoreWebView2NavigationCompletedEventArgs>(args).As(&response);
+                     int http = 0;
+                     response->get_HttpStatusCode(&http);
+                     gone(L"YouTube 播放頁載入失敗，錯誤 " + std::to_wstring(int(status)) + L"，HTTP " + std::to_wstring(http) +
+                          L"，網址 " + withoutQuery(heading_));
                      return S_OK;
                    })
                    .Get(),

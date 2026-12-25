@@ -33,6 +33,7 @@ const SEEK_SETTLE_SECONDS = 1;
 const WATCH_MS = 1000;
 const WRONG_VIDEO_MS = 3000;
 const STALL_MS = 15000;
+const RETRY_MS = 1000;
 const REOPEN_TRIES = 2;
 const STATE_NAMES = { [-1]: '還沒開始', 0: '播完', 1: '播放中', 2: '暫停', 3: '緩衝中', 5: '已備好' };
 const LINK_HOSTS = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com']);
@@ -315,6 +316,9 @@ let goodAt = 0;
 let wrongSince = null;
 let reopens = 0;
 let gaveUp = false;
+let loadFailures = 0;
+let down = null;
+let retryAt = 0;
 const audio = new Map();
 
 const failed = (what) => (e) => console.error(`YouTube 播放頁${what}失敗`, e);
@@ -346,10 +350,24 @@ function pageState(now) {
   ].join('，');
 }
 
-function reopen(reason, onError) {
+function open() {
+  ready = false;
+  seen = null;
   wrongSince = null;
+  down = null;
   goodAt = performance.now();
+  call('video.open', { id: loaded.id }).catch(failed('開啟'));
+}
+
+function reload(reason) {
+  writeLog(`${reason}，重開播放頁`);
+  open();
+}
+
+function reopen(reason, onError) {
   if (reopens === REOPEN_TRIES) {
+    wrongSince = null;
+    goodAt = performance.now();
     gaveUp = true;
     loaded.autoplay = false;
     command({ kind: 'stop' });
@@ -357,19 +375,30 @@ function reopen(reason, onError) {
     return;
   }
   reopens++;
-  ready = false;
-  seen = null;
   writeLog(`${reason}，重開播放頁第 ${reopens} 次`);
-  call('video.open', { id: loaded.id }).catch(failed('開啟'));
+  open();
 }
 
 function watch(onError) {
-  if (!loaded || gaveUp) return;
+  if (!loaded) return;
   const now = performance.now();
-  if (wrongSince !== null && now - wrongSince >= WRONG_VIDEO_MS)
+  if (down !== null) {
+    if (now >= retryAt) reload(down);
+    return;
+  }
+  if (gaveUp) return;
+  if (wrongSince !== null && now - wrongSince >= WRONG_VIDEO_MS) {
     reopen(`播放頁在播別的影片 ${seen.id}，要的是 ${loaded.id}`, onError);
-  else if (loaded.autoplay && now - goodAt >= STALL_MS)
-    reopen(`播放頁 ${Math.round((now - goodAt) / 1000)} 秒沒在播 ${loaded.id}，${pageState(now)}`, onError);
+    return;
+  }
+  if (!loaded.autoplay || now - goodAt < (ready ? STALL_MS : STALL_MS * 2 ** loadFailures)) return;
+  const reason = `播放頁 ${Math.round((now - goodAt) / 1000)} 秒沒在播 ${loaded.id}，${pageState(now)}`;
+  if (ready) {
+    reopen(reason, onError);
+    return;
+  }
+  loadFailures++;
+  reload(reason);
 }
 
 function follow(box) {
@@ -412,7 +441,9 @@ const player = {
       switch (message.kind) {
         case 'ready':
           ready = true;
+          loadFailures = 0;
           replay();
+          onChange();
           break;
         case 'state': {
           if (!loaded) return;
@@ -438,17 +469,28 @@ const player = {
         case 'app-outputs-failed':
           onOutputsFailed(message.message);
           break;
-        case 'gone':
-          ready = false;
+        case 'gone': {
           console.error(message.message);
-          if (loaded && !gaveUp) reopen(message.message, onError);
+          const wasReady = ready;
+          ready = false;
+          if (!loaded || gaveUp) break;
+          if (wasReady) reopen(message.message, onError);
+          else {
+            down = message.message;
+            retryAt = performance.now() + RETRY_MS * 2 ** loadFailures++;
+          }
+          onChange();
           break;
+        }
         default:
           throw new Error(`YouTube 播放頁傳來看不懂的訊息：${message.kind}`);
       }
     });
     follow(box);
     setInterval(() => watch(onError), WATCH_MS);
+    window.addEventListener('online', () => {
+      if (down !== null) reload(down);
+    });
   },
   load({ id }, autoplay) {
     seekTarget = null;
@@ -459,7 +501,7 @@ const player = {
     reopens = 0;
     gaveUp = false;
     if (ready) command({ kind: 'load', ...loaded, start: 0 });
-    else call('video.open', { id }).catch(failed('開啟'));
+    else open();
   },
   play() {
     if (loaded && !loaded.autoplay) {
@@ -467,6 +509,7 @@ const player = {
       reopens = 0;
       gaveUp = false;
     }
+    if (down !== null) reload(down);
     command({ kind: 'play' });
   },
   pause() {
@@ -475,6 +518,7 @@ const player = {
   },
   stop() {
     loaded = null;
+    down = null;
     command({ kind: 'stop' });
   },
   seek(sec) {
@@ -494,6 +538,7 @@ const player = {
   },
   duration: () => report.duration,
   isPlaying: () => report.state === PLAYING,
+  unreachable: () => loaded !== null && !ready && loadFailures > 1,
   setEffects: (settings) => setAudio({ kind: 'app-effects', settings }),
   setPitch: (semitones) => setAudio({ kind: 'app-pitch', semitones }),
   setOutputs: (sinks) => setAudio({ kind: 'app-outputs', sinks })
