@@ -1118,7 +1118,16 @@ function playNext() {
     const [first, ...rest] = cycle;
     upNext = rest.length ? { label: cycleLabel, tracks: [...rest], auto: false } : null;
     playSong(first);
-  } else stopAll();
+  } else {
+    writeLog('後面沒有歌，停止播放');
+    stopAll();
+  }
+}
+
+function skipSong() {
+  if (!current) return;
+  writeLog(`手動切歌，${current.title} 停在 ${stopsAt()}`);
+  playNext();
 }
 
 function songEnded() {
@@ -1193,6 +1202,11 @@ function insert(track, notify = true) {
   renderNowPlaying();
   renderPanel();
   if (notify) toast(t('toast.inserted', { title: track.title }));
+}
+
+function insertByHand(track) {
+  writeLog(`手動插播 ${songName(track)}`);
+  insert(track);
 }
 
 const noticeOf = (key, params) => ({ key: `notice:${key}:${language.id()}`, notice: t(key, params) });
@@ -1380,12 +1394,13 @@ function onListAct(e) {
       pick(trackOfRow(row));
       break;
     case 'insert':
-      insert(trackOfRow(row));
+      insertByHand(trackOfRow(row));
       break;
     case 'top':
     case 'remove': {
       const list = row.dataset.kind === 'next' ? upNext.tracks : queue;
       const [track] = list.splice(Number(row.dataset.i), 1);
+      writeLog(`手動${target.dataset.act === 'top' ? '置頂' : '刪除'} ${songName(track)}`);
       if (target.dataset.act === 'top') queue.unshift(track);
       renderNowPlaying();
       renderPanel();
@@ -1478,7 +1493,7 @@ $('menu').addEventListener('click', (e) => {
   closeMenu();
   switch (button.dataset.menu) {
     case 'insert':
-      insert(track);
+      insertByHand(track);
       break;
     case 'favorite':
       toggleFavorite(track);
@@ -1759,7 +1774,7 @@ $('dlToggle').addEventListener('click', async () => {
   desktop = await call('desktopLyrics.set', desktop.visible && desktop.locked ? { locked: false } : { visible: !desktop.visible });
   renderDesktopKeys();
 });
-$('skip').addEventListener('click', playNext);
+$('skip').addEventListener('click', skipSong);
 $('keyDown').addEventListener('click', () => changeKeyShift(-1));
 $('keyUp').addEventListener('click', () => changeKeyShift(1));
 $('seek').addEventListener('input', () => {
@@ -1928,7 +1943,7 @@ on('control', ({ action }) => {
       if (current) pauseNow();
       break;
     case 'skip':
-      if (current) playNext();
+      skipSong();
       break;
     case 'earlier':
       shiftLyrics(OFFSET_STEP_MS);
