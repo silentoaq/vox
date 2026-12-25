@@ -5,6 +5,7 @@ const ARTIST_SEPARATOR = /[、,，&＆/／]|\s+(?:x|feat\.?|ft\.?)\s+/i;
 const MARKS = /[\u0300-\u036f\ufe0e\ufe0f\u200d]/g;
 const PUNCTUATION = /[\s（）()【】[\]「」『』"'’·・．.,，!！?？~～\-—_|｜]/;
 const SUBTITLE = /\s[-—–]\s|[（(【[「『《]/;
+const EXCLUDE_MARK = /(^|\s)-+(?=\S)/g;
 const WORD = /[a-z0-9]/;
 const OUTSIDER_RANK = 3;
 
@@ -60,7 +61,8 @@ export function parseSongQuery(text) {
   return { title: trimmed, artist: '' };
 }
 
-export const searchText = (query) => (query.artist ? `${query.title} ${query.artist}` : query.title);
+export const searchText = (query) =>
+  (query.artist ? `${query.title} ${query.artist}` : query.title).replace(EXCLUDE_MARK, '$1');
 
 function artistMatches(wanted, artist) {
   return artist
