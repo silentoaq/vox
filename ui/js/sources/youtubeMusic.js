@@ -441,6 +441,7 @@ const player = {
       switch (message.kind) {
         case 'ready':
           ready = true;
+          down = null;
           loadFailures = 0;
           replay();
           onChange();
