@@ -29,6 +29,8 @@ constexpr wchar_t kInstallerFile[] = L"\\VoxSetup.exe";
 constexpr wchar_t kManifestFile[] = L"\\update.json";
 constexpr wchar_t kSignatureFile[] = L"\\update.sig";
 constexpr wchar_t kAttemptedFile[] = L"\\attempted";
+constexpr wchar_t kFailedFile[] = L"\\failed";
+constexpr wchar_t kInterruptedFile[] = L"\\interrupted";
 constexpr wchar_t kRejectedFile[] = L"\\updateRejected";
 constexpr wchar_t kUpdatedFlag[] = L" --updated";
 constexpr wchar_t kSilentFlag[] = L" /S";
@@ -204,7 +206,10 @@ bool runStagedInstaller(const wchar_t* flag) {
 
 }
 
-bool launchStagedUpdate() { return runStagedInstaller(kUpdatedFlag); }
+bool launchStagedUpdate() {
+  if (GetFileAttributesW((stagingDir() + kInterruptedFile).c_str()) != INVALID_FILE_ATTRIBUTES) return false;
+  return runStagedInstaller(kUpdatedFlag);
+}
 
 bool installStagedUpdate() { return runStagedInstaller(kSilentFlag); }
 
@@ -230,10 +235,16 @@ void Updater::started() {
   checked_ = true;
   if (auto staged = stagedRelease(); staged && newer(staged->version, kVersion) &&
                                      readUtf8File(stagingDir() + kAttemptedFile) == staged->version && !installPending(*dir_)) {
-    writeLog(L"新版 " + staged->version + L" 沒裝成功");
-    writeUtf8File(appDataDir() + kRejectedFile, staged->version);
-    removeStaging();
-    shared_->notify({L"rejected", staged->version, {}});
+    if (GetFileAttributesW((stagingDir() + kFailedFile).c_str()) != INVALID_FILE_ATTRIBUTES) {
+      writeLog(L"新版 " + staged->version + L" 沒裝成功");
+      writeUtf8File(appDataDir() + kRejectedFile, staged->version);
+      removeStaging();
+      shared_->notify({L"rejected", staged->version, {}});
+    } else {
+      writeLog(L"新版 " + staged->version + L" 上次沒裝完，下次關閉 Vox 時再裝");
+      writeUtf8File(stagingDir() + kInterruptedFile, staged->version);
+      DeleteFileW((stagingDir() + kAttemptedFile).c_str());
+    }
   }
   std::thread([shared = shared_] {
     winrt::init_apartment(winrt::apartment_type::multi_threaded);

@@ -189,6 +189,10 @@ Function fail
   SetOutPath "$INSTDIR"
   RMDir /r "$INSTDIR\${PARTIAL_DIR}"
   Delete "$INSTDIR\${APP_EXE}.new"
+  ${If} ${FileExists} "$LOCALAPPDATA\${APP_NAME}\update\attempted"
+    FileOpen $1 "$LOCALAPPDATA\${APP_NAME}\update\failed" w
+    FileClose $1
+  ${EndIf}
   MessageBox MB_OK|MB_ICONSTOP "$(installFailed)" /SD IDOK
   SetErrorLevel 2
   Quit
